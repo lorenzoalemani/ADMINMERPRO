@@ -2314,6 +2314,7 @@ select.cta-falta,.sel-btn.cta-falta{border-color:color-mix(in srgb,var(--st-fab)
  .per-pop .per-pre{display:flex;width:100%}.per-pop .per-pre button{flex:1;white-space:nowrap;padding:0 10px}
 }
 @keyframes ppPop{from{opacity:0;transform:translateY(-4px)}}
+.f-em~.cta-av{display:none!important}
 </style>
 <meta name="apple-mobile-web-app-title" content="MerPro">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3127,7 +3128,7 @@ const metodoBanco=m=>/^(transferencia|dep[oó]sito)$/i.test(String(m||'').trim()
 function cuentaMetodo(el,receptorSel,activo){
   const met=$('[data-f="metodo"]',el),rec=$('[data-f="receptor"]',el),ban=$('[data-f="banco"]',el);if(!met||!ban)return{valor:()=>val(el,'banco')||null,ok:()=>true};
   const wrap=ban.closest('div')||ban.parentElement;let av=wrap.querySelector('.cta-av');if(!av){av=document.createElement('div');av.className='cta-av';wrap.appendChild(av)}
-  const aviso=()=>{const v=ban.value,banco=metodoBanco(met.value)&&(!activo||activo()),per=state.personas.find(x=>x.id===(rec?rec.value:''));const n=per&&Array.isArray(per.cuentas)?per.cuentas.filter(c=>c.activa!==false).length:0;
+  const aviso=()=>{const v=ban.value,banco=metodoBanco(met.value)&&(!activo||activo())&&(!rec||!!rec.value),per=state.personas.find(x=>x.id===(rec?rec.value:''));const n=per&&Array.isArray(per.cuentas)?per.cuentas.filter(c=>c.activa!==false).length:0;
     const falta=banco&&(v===''||v===SIN_CTA);ban.classList.toggle('cta-falta',falta);const sb=ban.parentElement&&ban.parentElement.querySelector('.sel-btn');if(sb)sb.classList.toggle('cta-falta',falta);
     if(banco&&v===SIN_CTA){av.className='cta-av on';av.innerHTML=`<b>Sin cuenta elegida.</b> En el Libro diario va a figurar como “Sin cuenta asignada” y no suma a ninguna cuenta.${n?' Si sabés en cuál entró, elegila.':' Esta persona no tiene cuentas cargadas: podés agregarlas en Personas y cuentas.'}`}
     else if(banco&&v===''){av.className='cta-av on';av.innerHTML=n?'<b>Elegí en qué cuenta entró</b> la '+esc(met.value.toLowerCase())+', o “Sin cuenta” si no lo sabés.':'<b>Esta persona no tiene cuentas cargadas.</b> Elegí “Sin cuenta” o cargá la cuenta en Personas y cuentas.'}
@@ -3136,7 +3137,7 @@ function cuentaMetodo(el,receptorSel,activo){
   met.addEventListener('change',()=>rearmar(true));if(rec)rec.onchange=()=>rearmar(false);ban.addEventListener('change',aviso);
   ban.innerHTML=selCuentas(rec?rec.value:receptorSel||'',ban.value||ban.dataset.sel||'',met.value);aviso();
   return{valor:()=>{const v=ban.value;return v&&v!==SIN_CTA?v:null},
-    ok:()=>{if(metodoBanco(met.value)&&(!activo||activo())&&!ban.value){aviso();ban.focus();return false}return true},aviso};
+    ok:()=>{if(metodoBanco(met.value)&&(!activo||activo())&&(!rec||!!rec.value)&&!ban.value){aviso();return false}return true},aviso};
 }
 
 /* --- Cliente --- */
@@ -3255,10 +3256,10 @@ function formVenta(id,cliId,itemsIni){
     if(precio<=0&&!await confirmar('No cargaste el precio final. ¿Guardar igual?'))return;
     if(!val(el,'transportista').trim()&&!await confirmar('No cargaste el transportista de esta venta. ¿Guardar igual?'))return;
     if(fecha>hoy()&&!await confirmar('La fecha de la venta es posterior a hoy. ¿Guardar igual?'))return;
-    if(!v&&numIn($('[data-f="sena"]',el))>0&&!val(el,'receptor')&&!await confirmar('Cargaste una seña pero no elegiste quién la recibió. ¿Guardar igual?'))return;
+    if(!v&&numIn($('[data-f="sena"]',el))>0&&!val(el,'receptor')&&!await confirmar('Cargaste una seña pero no elegiste quién la recibió. Se va a registrar igual, pero no va a figurar en el Libro diario ni en ninguna cuenta. ¿Guardar así?',{si:'Guardar así'})){irCampo(el,$('[data-f="receptor"]',el),'Elegí quién recibió la seña');return}
     const senaMonto=v?0:numIn($('[data-f="sena"]',el));
-    if(senaMonto>precio&&precio>0){err(el,'La seña no puede ser mayor al precio de la venta.');return}
-    if(senaMonto>0&&ctaS&&!ctaS.ok()){err(el,'Elegí en qué cuenta entró la seña, o “Sin cuenta”.');return}
+    if(senaMonto>precio&&precio>0){irCampo(el,$('[data-f="sena"]',el),'La seña no puede ser mayor al precio');err(el,'La seña no puede ser mayor al precio de la venta.');return}
+    if(senaMonto>0&&ctaS&&!ctaS.ok()){const b=$('[data-f="banco"]',el);irCampo(el,b,'Elegí en qué cuenta entró la seña, o “Sin cuenta”');err(el,'Falta la cuenta de la seña: la venta todavía no se guardó.');return}
     const aj=leerAj(),t=totales(items,aj),motivo=val(el,'ajMotivo').trim();
     const hayAj=aj.extraProveedor||aj.dctoProveedor||aj.extraJoa||aj.dctoJoa;
     const notasFin=[val(el,'notas').trim(),(hayAj||motivo)&&motivo?'Motivo del ajuste: '+motivo:''].filter(Boolean).join('\n');
@@ -3283,7 +3284,7 @@ function formVenta(id,cliId,itemsIni){
         state.pagos.push(p);persist('Pagos','create',p.id,p);
       }
     }
-    guardarLocal();el.remove();render();if(v)toast('Venta actualizada');else{limpiarBorrador();celebrar('Venta cargada',nombreCli(guardada.clienteId)+' · '+money(guardada.precioARS||0))}
+    guardarLocal();el.remove();render();if(v)toast('Venta actualizada');else{limpiarBorrador();celebrar('Venta cargada',nombreCli(guardada.clienteId)+' · '+money(guardada.precioARS||0)+(senaMonto>0?' · seña '+money(senaMonto)+' registrada':''))}
     if(irPago&&debeDe(guardada)>0)formPago(null,guardada.id);
     else{if(irPago)toast('La venta no tiene saldo pendiente: no hay pago para cargar.');if(!v)ventaPanel(guardada.id)}
   };
@@ -3330,6 +3331,9 @@ function avisoWpp(v){
 }
 const haceTxt=f=>{const d=Math.max(0,Math.round((new Date(hoy())-new Date(String(f).slice(0,10)))/864e5));return d<1?'desde hoy':d<14?d+(d===1?' día':' días'):Math.round(d/7)+' sem'};
 /* barra fija de la ficha de venta: la acción que toca según la etapa + cobrar si hay deuda */
+/* lleva al campo con problema: abre su paso (celular), lo marca en rojo y lo centra */
+function irCampo(el,inp,msg){if(!inp)return;try{const st=inp.closest('.fstep');if(st&&st.hidden&&el._irPaso)el._irPaso(Number(st.dataset.step));const w=marcarCampo(el,inp,msg);setTimeout(()=>(w||inp).scrollIntoView({block:'center',behavior:'smooth'}),80);
+  const quitar=()=>{marcarCampo(el,inp,'');inp.removeEventListener('change',quitar);inp.removeEventListener('input',quitar)};inp.addEventListener('change',quitar);inp.addEventListener('input',quitar)}catch(_){}}
 function ventaCta(v){if(!W()||esCancelada(v))return'';const e=etapa(v),d=debeDe(v),multi=totMain(v)>1,b=[];
   if(d>0)b.push(`<button class="btn" data-act="nuevoPago" data-id="${v.id}">Cobrar ${money(d)}</button>`);
   if(e!=='entregada'&&!multi){const ic=e==='enviar'&&v.etiquetaImpresa!=='si';
@@ -7254,7 +7258,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261117180111';
+const MP_BUILD='20261121180605';
 (()=>{if(!/^https?:/.test(location.protocol))return;let avisado=false;
   const chequear=async()=>{if(avisado||document.hidden)return;try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/const MP_BUILD='(\d{14})'/);if(!m||m[1]===MP_BUILD||m[1]<MP_BUILD)return;
     avisado=true;const b=document.createElement('div');b.className='upd-bar';b.innerHTML='<span><b>Hay una versión nueva de MerPro</b><small>Actualizá para tener los últimos cambios.</small></span><button type="button" class="btn primary sm">Actualizar</button><button type="button" class="upd-x" aria-label="Más tarde">×</button>';
