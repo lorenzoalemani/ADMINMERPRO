@@ -2315,6 +2315,18 @@ select.cta-falta,.sel-btn.cta-falta{border-color:color-mix(in srgb,var(--st-fab)
 }
 @keyframes ppPop{from{opacity:0;transform:translateY(-4px)}}
 .f-em~.cta-av{display:none!important}
+/* cambios con error */
+.pend-pill.err{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.pd-sec{font:700 11px var(--mono,ui-monospace);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:12px 0 2px}
+.pd-x>i{background:var(--bad)!important}
+.pd-er{margin:6px 0 0;font-size:12.5px;line-height:1.4;color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,transparent);border-radius:8px;padding:7px 9px}
+.pd-ac{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+@media (min-width:701px) and (pointer:fine),(min-width:701px) and (min-height:501px){.pend-pill.err{display:inline-flex!important}}
+/* tipo de pago sugerido */
+.tp-av{display:none}
+.tp-av.on{display:block;margin-top:7px;padding:9px 11px;border-radius:10px;font-size:12.5px;line-height:1.45;background:color-mix(in srgb,var(--st-fab) 13%,transparent);color:var(--st-fab-t);border:1px solid color-mix(in srgb,var(--st-fab) 35%,transparent)}
+.tp-av button{border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
+.tp-ok{display:block;margin-top:6px;font-size:12px;color:var(--dim)}
 </style>
 <meta name="apple-mobile-web-app-title" content="MerPro">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2490,24 +2502,44 @@ let cola=[];try{cola=JSON.parse(localStorage.getItem(QK)||'[]');if(!Array.isArra
 let avisoRed=false,colaOcupada=false,colaTimer=null,colaEspera=0;
 const ERR_PERM=['AUTH','LECTURA','HOJA','NO_ENCONTRADO','ACCION','VALIDACION'];
 const guardarCola=()=>{try{localStorage.setItem(QK,JSON.stringify(cola))}catch(e){}};
+/* Cambios que la planilla rechazó: NUNCA se descartan solos. Quedan acá hasta que alguien los reintente o los descarte a mano. */
+const QKE=QK+'_err';let colaErr=[];try{colaErr=JSON.parse(localStorage.getItem(QKE)||'[]');if(!Array.isArray(colaErr))colaErr=[]}catch(e){colaErr=[]}
+const guardarErr=()=>{try{localStorage.setItem(QKE,JSON.stringify(colaErr))}catch(e){}};
+let persistSeq=0;
+const esArchivo=x=>typeof x==='string'&&x.indexOf('data:')===0;
+/* pago (o compra) que depende de una venta cuyo alta todavía no entró */
+const esperaA=job=>{const vid=job.data&&job.data.ventaId;if(!vid||job.sheet==='Ventas')return null;return colaErr.find(e=>e.sheet==='Ventas'&&e.action==='create'&&String(e.id)===String(vid))||null};
+function aErrores(job,motivo){job.error=motivo;job.errTs=Date.now();colaErr.push(job);guardarErr()}
 async function procesarCola(){
   if(colaOcupada||!ENDPOINT||!cola.length)return;
   colaOcupada=true;clearTimeout(colaTimer);pintarEstado();
   try{
     while(cola.length){
       const job=cola[0];
+      const madre=esperaA(job);
+      if(madre){cola.shift();guardarCola();aErrores(job,'Espera a que se guarde la venta de '+((madre.log&&madre.log.detalle)||'este cliente')+'. Se envía sola cuando la venta entre.');job.dep=String(madre.id);pintarEstado();continue}
       try{await apiPost({sheet:job.sheet,action:job.action,id:job.id,data:job.data,log:job.log});cola.shift();guardarCola();colaEspera=0;pintarEstado();if(avisoRed&&!cola.length){avisoRed=false;notificar({tipo:'exito',msg:'Se sincronizaron todos los cambios pendientes con la planilla.'})}}
       catch(err){
         const red=err&&(err.name==='TypeError'||err.name==='AbortError'||err.codigo==='OCUPADO');
         job.intentos=(job.intentos||0)+1;
-        if(!red&&(ERR_PERM.includes(err.codigo)||job.intentos>=6)){cola.shift();guardarCola();notificar({tipo:'error',msg:'No se pudo guardar este cambio en la planilla y se descartó de la cola. Revisalo y volvé a cargarlo si hace falta.',detalle:err.message});continue}
+        /* comprobante aparte: si un pago con foto falla dos veces, se guarda el pago sin la foto y la foto se reintenta sola después */
+        if(job.data&&esArchivo(job.data.comprobante)&&!job.soloCompro&&job.intentos>=2&&(!red||err.name==='AbortError')){
+          const foto=job.data.comprobante,sinFoto={...job,data:{...job.data,comprobante:null},intentos:0},conFoto={sheet:job.sheet,action:'update',id:job.id,data:{...job.data,comprobante:foto},log:{...job.log,id:uid(),accion:'update',detalle:'Comprobante · '+((job.log&&job.log.detalle)||'')},intentos:0,ts:Date.now(),soloCompro:true};
+          cola.splice(0,1,sinFoto,conFoto);guardarCola();continue}
+        if(!red&&(ERR_PERM.includes(err.codigo)||job.intentos>=6)){cola.shift();guardarCola();
+          aErrores(job,job.soloCompro?'El pago ya está guardado, pero no se pudo subir el comprobante: '+err.message:err.message);
+          notificar({tipo:'error',titulo:'Un cambio no entró en la planilla',msg:'Quedó apartado en “Cambios con error” para que lo reintentes o lo revises. No se borró.',detalle:err.message,dur:16000});continue}
         guardarCola();if(!avisoRed){avisoRed=true;notificar({tipo:'aviso',titulo:'Cambios sin sincronizar',msg:'No se pudo enviar un cambio a la planilla. Quedó guardado en este dispositivo y se reintenta solo; no cierres la pestaña hasta que desaparezca el aviso.',detalle:err.message,dur:14000})}colaEspera=Math.min(60000,(colaEspera||4000)*2);colaTimer=setTimeout(procesarCola,colaEspera);break;
       }
     }
   }finally{colaOcupada=false;pintarEstado()}
 }
+/* vuelve a poner en la cola un cambio con error (y los que esperaban por él) */
+function reintentarErr(idx){const j=colaErr[idx];if(!j)return;const hijos=colaErr.filter(e=>e!==j&&e.dep&&e.dep===String(j.id));colaErr=colaErr.filter(e=>e!==j&&!hijos.includes(e));guardarErr();
+  [j,...hijos].forEach(x=>{x.intentos=0;delete x.error;delete x.dep});cola.unshift(j,...hijos);guardarCola();colaEspera=0;pintarEstado();procesarCola()}
+function descartarErr(idx){const j=colaErr[idx];if(!j)return;colaErr.splice(idx,1);guardarErr();pintarEstado()}
 window.addEventListener('online',()=>{colaEspera=0;procesarCola()});
-window.addEventListener('beforeunload',e=>{if(cola.length){e.preventDefault();e.returnValue=''}});
+window.addEventListener('beforeunload',e=>{if(cola.length||colaErr.length){e.preventDefault();e.returnValue=''}});
 function resumenLog(sheet,d){
   if(!d)return'';
   if(sheet==='Clientes')return[d.nombre,d.apellido].filter(Boolean).join(' ');
@@ -2521,7 +2553,7 @@ function persist(sheet,action,id,data,detalle){
   if(ROL==='fabrica'&&sheet!=='Fabricados')return; /* la cuenta Fábrica solo carga listos */
   const log={id:uid(),fecha:new Date().toISOString(),tipo:'accion',entidad:sheet,accion:action,objetoId:id||'',detalle:detalle||resumenLog(sheet,data),rol:ROL,usuario:USUARIO};
   (state.log=state.log||[]).unshift(log);if(state.log.length>5000)state.log.length=5000;
-  if(!ENDPOINT)return;
+  persistSeq++;if(!ENDPOINT)return;
   cola.push({sheet,action,id,data:data?JSON.parse(JSON.stringify(data)):null,log,intentos:0,ts:Date.now()});
   guardarCola();pintarEstado();procesarCola();
 }
@@ -2531,8 +2563,9 @@ function pintarEstado(){
   if(typeof pintarUsuario==='function')pintarUsuario();
   const el=$('#status');if(!el)return;const n=cola.length,pl=n===1?'':'s';
   const off=!conn.ok||!navigator.onLine;
-  el.className='status '+(off?'err':(n?'pend':'on'));
-  el.textContent=off?(n?`Sin conexión · ${n} cambio${pl} pendiente${pl}`:(conn.txt||'Sin conexión')):(n?`${n} cambio${pl} sin enviar · reintentar`:(ultimaSync?'Guardado '+haceCuanto(ultimaSync):'Sincronizado'));
+  const ne=(typeof colaErr!=='undefined'?colaErr.length:0);
+  el.className='status '+(off||ne?'err':(n?'pend':'on'));
+  el.textContent=ne?`${ne} cambio${ne===1?'':'s'} con error · revisar`:off?(n?`Sin conexión · ${n} cambio${pl} pendiente${pl}`:(conn.txt||'Sin conexión')):(n?`${n} cambio${pl} sin enviar · reintentar`:(ultimaSync?'Guardado '+haceCuanto(ultimaSync):'Sincronizado'));
   el.title=(off||n?'Tocá para reintentar ahora. ':'')+(ultimaSync?'Última sincronización: '+new Date(ultimaSync).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'}):conn.txt);
 }
 setInterval(()=>{try{pintarEstado()}catch(e){}},30000);
@@ -2544,7 +2577,10 @@ async function cargar(silencioso){
   if(!silencioso){conn={ok:false,txt:'Conectando…'};pintarEstado()}
   try{
     const inc=!!silencioso&&!!version&&(Date.now()-ultimaCompleta<300000);
+    const seq0=persistSeq;
     const d=await apiGet(inc?version:'');
+    /* si mientras venía la respuesta se cargó algo nuevo, estos datos ya están viejos: se descartan y se vuelve a pedir */
+    if(persistSeq!==seq0||cola.length){conn={ok:true,txt:''};pintarEstado();setTimeout(()=>cargar(true),4000);return}
     ultimaSync=Date.now();
     if(d._url&&d._url!==ENDPOINT)adoptarUrl(d._url);
     if(d._correos&&d._correos.config&&!correosDirty){CORREOS_CFG=d._correos.config;correosEstado=d._correos.estado}
@@ -2570,6 +2606,8 @@ async function cargar(silencioso){
     state.libroSaldos=(d.libroSaldos||[]).map(x=>({...x,id:String(x.id),fecha:normFecha(x.fecha),saldoInicial:Number(x.saldoInicial||0)}));
     state.fabricados=(d.fabricados||[]).map(f=>{const j=x=>{if(typeof x==='string'){try{x=JSON.parse(x)}catch(e){x=[]}}return Array.isArray(x)?x:[]};return{...f,fecha:normFecha(f.fecha),items:j(f.items).map(i=>({...i,cantidad:Number(i.cantidad||0),asignado:Number(i.asignado||0)})),asignaciones:j(f.asignaciones)}});
     {const pend=new Set(cola.filter(j=>j.sheet==='Fabricados').map(j=>String(j.id)));(JSON.parse(localStorage.getItem(SK)||'{}').fabricados||[]).forEach(f=>{if(pend.has(String(f.id))&&!state.fabricados.some(x=>String(x.id)===String(f.id)))state.fabricados.push(f)})}
+    /* lo que quedó con error no desaparece de la pantalla al actualizar: se sigue viendo hasta que se reintente o descarte */
+    colaErr.forEach(e=>{if(e.action==='delete'||!e.data)return;const k=e.sheet.charAt(0).toLowerCase()+e.sheet.slice(1);if(!Array.isArray(state[k]))return;if(!state[k].some(x=>String(x.id)===String(e.id)))state[k].push({...e.data,id:e.id})});
     state.log=(d.log||[]).map(l=>({...l})).sort((x,y)=>(y.fecha||'').localeCompare(x.fecha||''));
     reindex();
     try{avNuevos(_pv,_pp)}catch(e){}
@@ -3243,6 +3281,9 @@ function formVenta(id,cliId,itemsIni){
   pasosVenta(el,!!v);if(!v&&!cliId&&!(itemsIni&&itemsIni.length))borradorVenta(el,{cb,pintarItems,sugerir});
   const ctaS=$('[data-f="banco"]',el)?cuentaMetodo(el,'',()=>numIn($('[data-f="sena"]',el))>0):null;
   if(ctaS){const se=$('[data-f="sena"]',el);if(se)se.addEventListener('input',()=>ctaS.aviso())}
+  {const se=$('[data-f="sena"]',el),pr=$('[data-f="precio"]',el);if(se&&pr){const tk=document.createElement('small');tk.className='tp-ok';se.closest('div').appendChild(tk);
+    const pin=()=>{const s=numIn(se),pv=numIn(pr);tk.innerHTML=s>0?(pv>0&&s>pv?'<b style="color:var(--bad)">La seña supera el precio de la venta.</b>':`Se registra como <b>${pv>0&&s>=pv-1?'Pago completo':'Seña'}</b>${pv>0&&s<pv-1?` · queda debiendo ${money(pv-s)}`:''}`):''};
+    se.addEventListener('input',pin);pr.addEventListener('input',pin);pin()}}
   el._pre=()=>{el._intento=true;marcarFaltantes(el,true);el.dispatchEvent(new Event('change'));const cid=$('#fvCli',el).dataset.id;return !!(cid&&cid!=='__nuevo'&&FV.items.some(i=>i.productoId))};
   const guardarVenta=async (irPago)=>{
     const clienteId=$('#fvCli',el).dataset.id;
@@ -3260,6 +3301,9 @@ function formVenta(id,cliId,itemsIni){
     const senaMonto=v?0:numIn($('[data-f="sena"]',el));
     if(senaMonto>precio&&precio>0){irCampo(el,$('[data-f="sena"]',el),'La seña no puede ser mayor al precio');err(el,'La seña no puede ser mayor al precio de la venta.');return}
     if(senaMonto>0&&ctaS&&!ctaS.ok()){const b=$('[data-f="banco"]',el);irCampo(el,b,'Elegí en qué cuenta entró la seña, o “Sin cuenta”');err(el,'Falta la cuenta de la seña: la venta todavía no se guardó.');return}
+    if(!v){const firma=JSON.stringify(items.map(i=>[i.productoId,i.color,i.cantidad]));const dupV=state.ventas.find(x=>x.clienteId===clienteId&&String(x.fecha).slice(0,10)===fecha&&Number(x.precioARS||0)===precio&&JSON.stringify((x.items||[]).map(i=>[i.productoId,(i.color||'').trim(),Number(i.cantidad)||1]))===firma);
+      if(dupV&&!await confirmar(`${nombreCli(clienteId)} ya tiene una venta igual cargada hoy (${itemsTxt(dupV)} · ${money(dupV.precioARS)}).\n¿Es otra venta distinta?`,{titulo:'¿Venta repetida?',si:'Es otra, guardar'}))return;
+      const dupP=senaMonto>0&&pagoParecido(clienteId,senaMonto,fecha);if(dupP&&!await confirmar(`Ya hay un pago de ${money(dupP.monto)} de este cliente con fecha ${fmtF(dupP.fecha)}.\n¿La seña es un pago distinto?`,{titulo:'¿Pago repetido?',si:'Es otro, guardar'}))return}
     const aj=leerAj(),t=totales(items,aj),motivo=val(el,'ajMotivo').trim();
     const hayAj=aj.extraProveedor||aj.dctoProveedor||aj.extraJoa||aj.dctoJoa;
     const notasFin=[val(el,'notas').trim(),(hayAj||motivo)&&motivo?'Motivo del ajuste: '+motivo:''].filter(Boolean).join('\n');
@@ -3368,6 +3412,13 @@ function comprimir(file){return new Promise(res=>{const r=new FileReader();r.onl
 const ULT_K='merpto_ult';
 const ultimo=()=>{try{return JSON.parse(localStorage.getItem(ULT_K))||{}}catch(e){return{}}};
 const recordar=o=>{try{localStorage.setItem(ULT_K,JSON.stringify({...ultimo(),...o}))}catch(e){}};
+/* tipo de pago que corresponde según lo que ya se pagó y el monto:
+   sin pagos previos: total → Pago completo, menos → Seña · con pagos previos: lo que falta → Resto, menos → Adelanto */
+function tipoSugerido(v,monto,excluirId){if(!v||!(monto>0))return'';const prev=state.pagos.filter(x=>x.ventaId===v.id&&x.id!==excluirId),pagado=prev.reduce((s,x)=>s+Number(x.monto||0),0),total=Number(v.precioARS||0),falta=total-pagado;
+  if(!prev.length)return total>0&&monto>=total-1?'Pago completo':'Seña';return monto>=falta-1?'Resto':'Adelanto'}
+const TIPO_POR={'Pago completo':'paga el total de la venta en un solo pago','Seña':'es el primer pago y no cubre el total','Resto':'termina de saldar la venta','Adelanto':'es un pago parcial y todavía queda saldo'};
+/* posible pago repetido: mismo cliente, mismo monto, misma fecha (o un día de diferencia) */
+function pagoParecido(clienteId,monto,fecha,excluirId){if(!(monto>0))return null;const f=new Date(String(fecha||hoy()).slice(0,10));return state.pagos.find(x=>x.id!==excluirId&&x.clienteId===clienteId&&Math.abs(Number(x.monto||0)-monto)<1&&Math.abs((new Date(String(x.fecha).slice(0,10))-f)/864e5)<=1)||null}
 function formPago(id,ventaId){
   const p=id?state.pagos.find(x=>x.id===id):null;
   const vId0=p?p.ventaId:ventaId;let compro=null,quitarCo=false;
@@ -3382,12 +3433,19 @@ function formPago(id,ventaId){
   </div>`,foot:footBtns(p?'<button class="btn danger" data-borrar>Eliminar</button>':'')});
   const info=$('#fpInfo',el);let vSel=vId0||'';
   const elegir=(vid,auto)=>{vSel=vid;const v=VEN[vid];if(!v)return;const d=debeDe(v);info.style.display='flex';info.innerHTML=`<span class="dim">Total ${money(v.precioARS)} · cobrado ${money(pagadoDe(v)-(p&&p.ventaId===vid?p.monto:0))}</span><b>Debe ${money(d+(p&&p.ventaId===vid?p.monto:0))}</b>`;
-    if(auto){const m=$('[data-f="monto"]',el);m.value=d?d.toLocaleString('es-AR'):'';const hay=pagosDeVenta(vid).length>0;$('[data-f="tipo"]',el).value=hay?'Resto':(d>0?'Pago completo':'Seña');}};
+    if(auto){const m=$('[data-f="monto"]',el);m.value=d?d.toLocaleString('es-AR'):'';tipoAuto()}};
   const pagosDeVenta=vid=>state.pagos.filter(x=>x.ventaId===vid&&(!p||x.id!==p.id));
   const cb=comboInit(el,'fpVenta',()=>ventasOrd().filter(v=>debeDe(v)>0||v.id===vId0).map(v=>({id:v.id,label:nombreCli(v.clienteId)+' · '+itemsTxt(v),sub:fmtF(v.fecha)+' · debe '+money(debeDe(v))})),pid=>elegir(pid,!p));
-  if(vId0){cb.set(vId0);elegir(vId0,false);if(!p){const m=$('[data-f="monto"]',el);const d=debeDe(VEN[vId0]);m.value=d?d.toLocaleString('es-AR'):'';$('[data-f="tipo"]',el).value=pagosDeVenta(vId0).length?'Resto':'Seña'}}
-  const m=$('[data-f="monto"]',el);
-  m.addEventListener('input',()=>{const v=VEN[vSel];if(!v||p)return;const d=debeDe(v),n=numIn(m);if(n>0)$('[data-f="tipo"]',el).value=n>=d?(pagosDeVenta(vSel).length?'Resto':'Pago completo'):(pagosDeVenta(vSel).length?'Adelanto':'Seña')});
+  const m=$('[data-f="monto"]',el),tsel=$('[data-f="tipo"]',el);
+  const tav=document.createElement('div');tav.className='tp-av';tsel.closest('div').appendChild(tav);
+  const sugerido=()=>tipoSugerido(VEN[vSel],numIn(m),p&&p.id);
+  const tipoAviso=()=>{const s=sugerido(),t2=tsel.value;const mal=s&&t2!==s;tsel.classList.toggle('cta-falta',!!mal);const sb=tsel.parentElement&&tsel.parentElement.querySelector('.sel-btn');if(sb)sb.classList.toggle('cta-falta',!!mal);
+    if(mal){tav.className='tp-av on';tav.innerHTML=`Por el monto corresponde <b>«${s}»</b>: este pago ${TIPO_POR[s]}. <button type="button" data-usar="${s}">Usar «${s}»</button>`}else{tav.className='tp-av';tav.innerHTML=''}};
+  const tipoAuto=()=>{const s=sugerido();if(s){tsel.value=s;tsel.dispatchEvent(new Event('change',{bubbles:true}))}tipoAviso()};
+  tav.addEventListener('click',e=>{const b=e.target.closest('[data-usar]');if(b){tsel.value=b.dataset.usar;tsel.dispatchEvent(new Event('change',{bubbles:true}));tipoAviso()}});
+  tsel.addEventListener('change',tipoAviso);
+  if(vId0){cb.set(vId0);elegir(vId0,false);if(!p){const d=debeDe(VEN[vId0]);m.value=d?d.toLocaleString('es-AR'):'';tipoAuto()}else tipoAviso()}
+  m.addEventListener('input',()=>{if(!VEN[vSel])return;if(p)tipoAviso();else tipoAuto()});
   const cta=cuentaMetodo(el);
   {const rs=$('[data-f="receptor"]',el),w=rs.closest('div');const av=document.createElement('div');av.className='cta-av';w.appendChild(av);
    const pin=()=>{const sin=!rs.value;av.className='cta-av'+(sin?' on':'');av.innerHTML=sin?'<b>Elegí quién recibió la plata.</b> Si queda en “Negocio / sin asignar”, el pago no figura en el Libro diario ni en las cuentas.':'';const sb=rs.parentElement&&rs.parentElement.querySelector('.sel-btn');rs.classList.toggle('cta-falta',sin);if(sb)sb.classList.toggle('cta-falta',sin)};
@@ -3400,7 +3458,9 @@ function formPago(id,ventaId){
     if(!v){err(el,'Elegí una venta de la lista.');return}
     if(!cta.ok()){err(el,'Elegí en qué cuenta entró la '+val(el,'metodo').toLowerCase()+', o “Sin cuenta”.');return}
     const tipo=val(el,'tipo'),monto=numIn(m);
-    if(['Seña','Resto','Pago completo'].includes(tipo)&&pagosDeVenta(ventaId2).some(x=>x.tipo===tipo)){err(el,`Esta venta ya tiene un pago de tipo "${tipo}".`);return}
+    {const s=tipoSugerido(v,monto,p&&p.id);if(s&&tipo!==s&&!await confirmar(`Elegiste «${tipo}», pero por el monto corresponde «${s}»: este pago ${TIPO_POR[s]}.\n¿Guardar igual como «${tipo}»?`,{titulo:'Revisá el tipo de pago',si:'Guardar como '+tipo})){tipoAviso();return}}
+    if(['Seña','Pago completo'].includes(tipo)&&pagosDeVenta(ventaId2).some(x=>x.tipo===tipo)&&!await confirmar(`Esta venta ya tiene un pago de tipo «${tipo}». ¿Guardar otro igual?`,{titulo:'Revisá el tipo de pago',si:'Guardar igual'}))return;
+    {const dup=!p&&pagoParecido(v.clienteId,monto,val(el,'fecha'));if(dup&&!await confirmar(`Ya hay un pago de ${money(dup.monto)} de ${nombreCli(v.clienteId)} con fecha ${fmtF(dup.fecha)} (${dup.tipo||'Pago'}).\n¿Es un pago distinto? Si es el mismo, cancelá para no cargarlo dos veces.`,{titulo:'¿Pago repetido?',si:'Es otro pago, guardar'}))return}
     if(monto<=0&&!await confirmar('El monto es $0. ¿Guardar igual?'))return;
     if(!val(el,'receptor')&&!await confirmar('No elegiste quién recibió la plata. ¿Guardar igual?'))return;
     if(val(el,'fecha')>hoy()&&!await confirmar('La fecha del pago es posterior a hoy. ¿Guardar igual?'))return;
@@ -7258,7 +7318,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261121180605';
+const MP_BUILD='20261125204000';
 (()=>{if(!/^https?:/.test(location.protocol))return;let avisado=false;
   const chequear=async()=>{if(avisado||document.hidden)return;try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/const MP_BUILD='(\d{14})'/);if(!m||m[1]===MP_BUILD||m[1]<MP_BUILD)return;
     avisado=true;const b=document.createElement('div');b.className='upd-bar';b.innerHTML='<span><b>Hay una versión nueva de MerPro</b><small>Actualizá para tener los últimos cambios.</small></span><button type="button" class="btn primary sm">Actualizar</button><button type="button" class="upd-x" aria-label="Más tarde">×</button>';
@@ -7273,30 +7333,42 @@ const IC_NUBE='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const IC_REINT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/></svg>';
 let pendEl=null;
 function pintarPend(){
-  const b=$('#pendPill');if(!b)return;const n=cola.length;document.body.classList.toggle('hay-pend',n>0);
-  if(!n){b.hidden=true;b.classList.remove('on')}
-  else{const env=colaOcupada&&navigator.onLine;b.hidden=false;b.classList.add('on');b.classList.toggle('env',env);
-    b.innerHTML=(env?IC_REINT.replace('<svg ','<svg class="spin" '):IC_NUBE)+`<span>${n}</span>`;b.title=env?'Enviando cambios…':`${n} cambio${n===1?'':'s'} sin enviar · tocá para ver`;
-    b.setAttribute('aria-label',`${n} cambio${n===1?'':'s'} sin enviar`)}
+  const b=$('#pendPill');if(!b)return;const n=cola.length,ne=colaErr.length;document.body.classList.toggle('hay-pend',n+ne>0);
+  if(!n&&!ne){b.hidden=true;b.classList.remove('on','err')}
+  else{const env=n&&colaOcupada&&navigator.onLine;b.hidden=false;b.classList.add('on');b.classList.toggle('env',!!env&&!ne);b.classList.toggle('err',ne>0);
+    b.innerHTML=(ne?IC_ALERTA:env?IC_REINT.replace('<svg ','<svg class="spin" '):IC_NUBE)+`<span>${ne||n}</span>`;
+    const t=ne?`${ne} cambio${ne===1?'':'s'} con error · tocá para revisar`:env?'Enviando cambios…':`${n} cambio${n===1?'':'s'} sin enviar · tocá para ver`;b.title=t;b.setAttribute('aria-label',t)}
   if(pendEl&&document.body.contains(pendEl))pendPintar();
 }
+const IC_ALERTA='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>';
 {const _pE=pintarEstado;pintarEstado=function(){_pE();try{pintarPend()}catch(e){}}}
+const pendFila=(j,extra)=>{const d=(j.log&&j.log.detalle)||resumenLog(j.sheet,j.data)||'';const ent=PEND_ENT[j.sheet]||j.sheet,ac=PEND_ACC[j.action]||j.action;const h=new Date(j.ts||Date.now()).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  return`<div class="pd-i${extra?' pd-x':''}"><i></i><div style="flex:1;min-width:0"><b>${esc(d||ent)}</b><small>${esc(ent)} · ${esc(ac)} · ${h}${!extra&&j.intentos?` · ${j.intentos} intento${j.intentos===1?'':'s'}`:''}</small>${extra||''}</div></div>`};
 function pendPintar(){
-  const el=pendEl,n=cola.length,off=!navigator.onLine;
+  const el=pendEl,n=cola.length,ne=colaErr.length,off=!navigator.onLine;
   const tit=$('.pd-t',el),est=$('.pd-e',el),ls=$('.pd-l',el),bt=$('.pd-r',el);
-  if(!n){tit.textContent='Todo enviado';est.innerHTML='<span class="pd-ok">✓ Los cambios ya están en la planilla.</span>';ls.innerHTML='';bt.hidden=true;clearTimeout(el._t);el._t=setTimeout(()=>{if(document.body.contains(el))el.remove();pendEl=null},1300);return}
-  tit.textContent=`${n} cambio${n===1?'':'s'} esperando`;
-  est.textContent=off?'Este dispositivo no tiene internet. Los cambios quedaron guardados acá y se envían solos cuando vuelva la señal.':colaOcupada?'Enviando a la planilla…':'La planilla no respondió todavía. Se reintenta solo cada unos segundos; no cierres la app hasta que se envíen.';
-  ls.innerHTML=cola.map(j=>{const d=(j.log&&j.log.detalle)||resumenLog(j.sheet,j.data)||'';const ent=PEND_ENT[j.sheet]||j.sheet,ac=PEND_ACC[j.action]||j.action;const h=new Date(j.ts||Date.now()).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
-    return`<div class="pd-i"><i></i><div><b>${esc(d||ent)}</b><small>${esc(ent)} · ${esc(ac)} · ${h}${j.intentos?` · ${j.intentos} intento${j.intentos===1?'':'s'}`:''}</small></div></div>`}).join('');
-  bt.hidden=false;bt.disabled=colaOcupada;bt.innerHTML=(colaOcupada?IC_REINT.replace('<svg ','<svg class="spin" '):IC_REINT)+(colaOcupada?'Enviando…':'Reintentar ahora');
+  if(!n&&!ne){tit.textContent='Todo enviado';est.innerHTML='<span class="pd-ok">✓ Los cambios ya están en la planilla.</span>';ls.innerHTML='';bt.hidden=true;clearTimeout(el._t);el._t=setTimeout(()=>{if(document.body.contains(el))el.remove();pendEl=null},1300);return}
+  tit.textContent=ne?`${ne} cambio${ne===1?'':'s'} con error`+(n?` · ${n} esperando`:''):`${n} cambio${n===1?'':'s'} esperando`;
+  est.textContent=ne?'La planilla no aceptó estos cambios. No se borraron: reintentá cuando esté resuelto, o descartalos si ya los cargaste de otra forma.':off?'Este dispositivo no tiene internet. Los cambios quedaron guardados acá y se envían solos cuando vuelva la señal.':colaOcupada?'Enviando a la planilla…':'La planilla no respondió todavía. Se reintenta solo cada unos segundos; no cierres la app hasta que se envíen.';
+  const cat=j=>{const k=j.sheet==='Ventas'?'verVenta':j.sheet==='Pagos'?'editPago':j.sheet==='Clientes'?'ficha':'';return k&&state[j.sheet.charAt(0).toLowerCase()+j.sheet.slice(1)]?.some(x=>String(x.id)===String(j.id))?k:''};
+  ls.innerHTML=(ne?`<div class="pd-sec">Con error</div>`+colaErr.map((j,k)=>pendFila(j,`<p class="pd-er">${esc(j.error||'Error desconocido')}</p><div class="pd-ac">${j.dep?'':`<button type="button" class="btn sm primary" data-rei="${k}">Reintentar</button>`}${cat(j)?`<button type="button" class="btn sm" data-ver="${k}">Ver</button>`:''}<button type="button" class="btn sm ghost danger" data-des="${k}">Descartar</button></div>`)).join(''):'')
+    +(n?(ne?`<div class="pd-sec">Esperando para enviarse</div>`:'')+cola.map(j=>pendFila(j)).join(''):'');
+  bt.hidden=!n&&!ne;bt.disabled=colaOcupada;bt.innerHTML=(colaOcupada?IC_REINT.replace('<svg ','<svg class="spin" '):IC_REINT)+(colaOcupada?'Enviando…':ne?'Reintentar todo':'Reintentar ahora');
 }
 function verPendientes(){
-  if(!cola.length){toast('No hay cambios pendientes.');return}
-  pendEl=modal({titulo:'Cambios sin enviar',ancho:460,body:`<h3 class="pd-t"></h3><p class="pd-e dim"></p><div class="pd-l"></div>`,foot:`<button class="btn" data-cerrar>Cerrar</button><button class="btn primary pd-r" style="margin-left:auto"></button>`});
-  $('.pd-r',pendEl).onclick=()=>{colaEspera=0;clearTimeout(colaTimer);procesarCola();pendPintar()};pendPintar();
+  if(!cola.length&&!colaErr.length){toast('No hay cambios pendientes.');return}
+  pendEl=modal({titulo:'Cambios sin enviar',ancho:500,body:`<h3 class="pd-t"></h3><p class="pd-e dim"></p><div class="pd-l"></div>`,foot:`<button class="btn" data-cerrar>Cerrar</button><button class="btn primary pd-r" style="margin-left:auto"></button>`});
+  $('.pd-r',pendEl).onclick=()=>{for(let k=colaErr.length-1;k>=0;k--){if(!colaErr[k].dep)reintentarErr(k)}colaEspera=0;clearTimeout(colaTimer);procesarCola();pendPintar()};
+  pendEl.addEventListener('click',async e=>{const r=e.target.closest('[data-rei]'),v=e.target.closest('[data-ver]'),d=e.target.closest('[data-des]');
+    if(r){reintentarErr(+r.dataset.rei);pendPintar();return}
+    if(v){const j=colaErr[+v.dataset.ver];if(!j)return;pendEl.remove();pendEl=null;if(j.sheet==='Ventas')ventaPanel(j.id);else if(j.sheet==='Pagos')A.editPago({id:j.id});else if(j.sheet==='Clientes')ficha(j.id);return}
+    if(d){const k=+d.dataset.des,j=colaErr[k];if(!j)return;const hijos=colaErr.filter(x=>x.dep===String(j.id)).length;
+      if(!await confirmar(`¿Descartar este cambio? No va a llegar nunca a la planilla.${hijos?`\nTambién se descarta${hijos===1?'':'n'} ${hijos} pago${hijos===1?'':'s'} que esperaba${hijos===1?'':'n'} por esta venta.`:''}\nUsalo solo si ya lo cargaste de otra forma.`,{titulo:'Descartar cambio',si:'Descartar'}))return;
+      colaErr=colaErr.filter(x=>x.dep!==String(j.id));descartarErr(colaErr.indexOf(j));guardarErr();cargar(true);pendPintar()}});
+  pendPintar();
 }
-setTimeout(()=>{const st=$('#status');if(st){const o=st.onclick;st.onclick=e=>{if(cola.length)verPendientes();else if(o)o.call(st,e)}}const b=$('#pendPill');if(b)b.onclick=verPendientes;pintarPend()},0);
+setTimeout(()=>{const st=$('#status');if(st){const o=st.onclick;st.onclick=e=>{if(cola.length||colaErr.length)verPendientes();else if(o)o.call(st,e)}}const b=$('#pendPill');if(b)b.onclick=verPendientes;pintarPend();
+  if(colaErr.length)notificar({tipo:'error',titulo:'Hay cambios con error',msg:`${colaErr.length} cambio${colaErr.length===1?'':'s'} no entr${colaErr.length===1?'ó':'aron'} en la planilla. Tocá el aviso de arriba para revisarlo${colaErr.length===1?'':'s'}.`,dur:12000})},600);
 window.addEventListener('offline',()=>{try{pintarPend()}catch(e){}});
 
 /* ===================== Tablas compactas en PC ===================== */
