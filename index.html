@@ -2328,6 +2328,12 @@ select.cta-falta,.sel-btn.cta-falta{border-color:color-mix(in srgb,var(--st-fab)
 .tp-av button{border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
 .tp-ok{display:block;margin-top:6px;font-size:12px;color:var(--dim)}
 .cal-k button:disabled,.cal-h button:disabled,.cal-d:disabled{opacity:.28;cursor:default;pointer-events:none}
+/* columna Proceso: botón de expandir redondo y alineado en columna */
+@media (min-width:701px) and (pointer:fine),(min-width:701px) and (min-height:501px){
+ #view td:has(>.exp-t){white-space:nowrap}
+ #view td:has(>.exp-t)>.pill{min-width:112px;justify-content:center;vertical-align:middle}
+ #view .exp-t{width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important;padding:0!important;border-radius:50%!important;display:inline-grid!important;place-items:center;vertical-align:middle;margin-left:8px;line-height:1}
+}
 </style>
 <meta name="apple-mobile-web-app-title" content="MerPro">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -7319,7 +7325,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261125205710';
+const MP_BUILD='20261125210417';
 (()=>{if(!/^https?:/.test(location.protocol))return;let avisado=false;
   const chequear=async()=>{if(avisado||document.hidden)return;try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/const MP_BUILD='(\d{14})'/);if(!m||m[1]===MP_BUILD||m[1]<MP_BUILD)return;
     avisado=true;const b=document.createElement('div');b.className='upd-bar';b.innerHTML='<span><b>Hay una versión nueva de MerPro</b><small>Actualizá para tener los últimos cambios.</small></span><button type="button" class="btn primary sm">Actualizar</button><button type="button" class="upd-x" aria-label="Más tarde">×</button>';
