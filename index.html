@@ -2327,6 +2327,7 @@ select.cta-falta,.sel-btn.cta-falta{border-color:color-mix(in srgb,var(--st-fab)
 .tp-av.on{display:block;margin-top:7px;padding:9px 11px;border-radius:10px;font-size:12.5px;line-height:1.45;background:color-mix(in srgb,var(--st-fab) 13%,transparent);color:var(--st-fab-t);border:1px solid color-mix(in srgb,var(--st-fab) 35%,transparent)}
 .tp-av button{border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
 .tp-ok{display:block;margin-top:6px;font-size:12px;color:var(--dim)}
+.cal-k button:disabled,.cal-h button:disabled,.cal-d:disabled{opacity:.28;cursor:default;pointer-events:none}
 </style>
 <meta name="apple-mobile-web-app-title" content="MerPro">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -6391,15 +6392,15 @@ async function resolverGeo(provRaw,ciudadRaw){
     if(!pop)return;const v=inp.value,mn=inp.min||'',mx=inp.max||'',h=hoy();let h2='';
     if(modo==='d'){
       const prim=new Date(vy,vm,1),off=(prim.getDay()+6)%7,nd=new Date(vy,vm+1,0).getDate();
-      h2=`<div class="cal-h"><button type="button" data-n="-1" aria-label="Mes anterior">‹</button><button type="button" class="cal-t" data-modo="y">${MN[vm]} ${vy}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg></button><button type="button" data-n="1" aria-label="Mes siguiente">›</button></div><div class="cal-w">${['L','M','M','J','V','S','D'].map(x=>`<span>${x}</span>`).join('')}</div><div class="cal-g">`;
+      const ymP=iso(vm===0?vy-1:vy,(vm+11)%12,1).slice(0,7),ymN=iso(vm===11?vy+1:vy,(vm+1)%12,1).slice(0,7);h2=`<div class="cal-h"><button type="button" data-n="-1" aria-label="Mes anterior"${mn&&ymP<mn.slice(0,7)?' disabled':''}>‹</button><button type="button" class="cal-t" data-modo="y">${MN[vm]} ${vy}<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6l4.5 4.5L12.5 6"/></svg></button><button type="button" data-n="1" aria-label="Mes siguiente"${mx&&ymN>mx.slice(0,7)?' disabled':''}>›</button></div><div class="cal-w">${['L','M','M','J','V','S','D'].map(x=>`<span>${x}</span>`).join('')}</div><div class="cal-g">`;
       for(let i=0;i<off;i++)h2+='<i></i>';
       for(let d=1;d<=nd;d++){const s=iso(vy,vm,d),off2=(mn&&s<mn)||(mx&&s>mx);h2+=`<button type="button" class="cal-d${s===v?' on':''}${s===h?' hoy':''}" data-d="${s}"${off2?' disabled':''}>${d}</button>`}
       h2+=`</div><div class="cal-f"><button type="button" data-hoy>Hoy</button>${inp.required?'':'<button type="button" data-clr>Borrar</button>'}</div>`;
     }else if(modo==='y'){
-      const y0=new Date().getFullYear(),ys=[];for(let y=y0+2;y>=y0-8;y--)ys.push(y);if(!ys.includes(vy))ys.push(vy),ys.sort((a,b)=>b-a);
+      const y0=new Date().getFullYear(),yMax=mx?+mx.slice(0,4):y0+2,yMin=mn?+mn.slice(0,4):y0-8,ys=[];for(let y=yMax;y>=yMin;y--)ys.push(y);if(!ys.includes(vy)&&vy>=yMin&&vy<=yMax)ys.push(vy),ys.sort((a,b)=>b-a);
       h2=`<div class="cal-h"><span class="cal-t0">Elegí el año</span></div><div class="cal-k">${ys.map(y=>`<button type="button" class="${y===vy?'on':''}" data-y="${y}">${y}</button>`).join('')}</div>`;
     }else{
-      h2=`<div class="cal-h"><button type="button" class="cal-t" data-modo="y">‹ ${vy}</button></div><div class="cal-k">${MN.map((n,i)=>`<button type="button" class="${i===vm?'on':''}" data-m="${i}">${n.slice(0,3)}</button>`).join('')}</div>`;
+      h2=`<div class="cal-h"><button type="button" class="cal-t" data-modo="y">‹ ${vy}</button></div><div class="cal-k">${MN.map((n,i)=>{const ym=iso(vy,i,1).slice(0,7),off=(mn&&ym<mn.slice(0,7))||(mx&&ym>mx.slice(0,7));return`<button type="button" class="${i===vm?'on':''}" data-m="${i}"${off?' disabled':''}>${n.slice(0,3)}</button>`}).join('')}</div>`;
     }
     pop.innerHTML=(pop.classList.contains('dp-sheet')?'<div class="dp-grab"></div>':'')+h2}
   function ir0(){const v=inp.value;let d=/^\d{4}-\d{2}-\d{2}$/.test(v)?v:hoy();vy=+d.slice(0,4);vm=+d.slice(5,7)-1;modo='d'}
@@ -7318,7 +7319,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261125204000';
+const MP_BUILD='20261125205710';
 (()=>{if(!/^https?:/.test(location.protocol))return;let avisado=false;
   const chequear=async()=>{if(avisado||document.hidden)return;try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/const MP_BUILD='(\d{14})'/);if(!m||m[1]===MP_BUILD||m[1]<MP_BUILD)return;
     avisado=true;const b=document.createElement('div');b.className='upd-bar';b.innerHTML='<span><b>Hay una versión nueva de MerPro</b><small>Actualizá para tener los últimos cambios.</small></span><button type="button" class="btn primary sm">Actualizar</button><button type="button" class="upd-x" aria-label="Más tarde">×</button>';
@@ -7407,14 +7408,14 @@ function vacioPro(t,s,btn){
 Object.assign(A,{limpiarBusq:d=>{ui.q[d.k||vista]='';if(ui.lim)ui.lim[d.k||vista]=50;render()}});
 
 /* ===================== Selector de período único (Analítica, Libro diario, Insumos) ===================== */
-const PER_K='merpro_per';
+const PER_K='merpro_per',PER_MIN='2023-08-01'; /* MerPro arrancó en agosto de 2023: no hay datos antes */
 ui.per=(()=>{try{const o=JSON.parse(localStorage.getItem(PER_K)||'null');if(o&&o.m)return o}catch(e){}return{m:'mes',ref:hoy().slice(0,7),d:'',h:''}})();
 const perGuardar=()=>{try{localStorage.setItem(PER_K,JSON.stringify(ui.per))}catch(e){}};
 const mesSum=(k,n)=>{let y=+k.slice(0,4),m=+k.slice(5,7)+n;while(m>12){m-=12;y++}while(m<1){m+=12;y--}return y+'-'+String(m).padStart(2,'0')};
 function perRango(){const p=ui.per,ref=p.ref||hoy().slice(0,7),y=ref.slice(0,4);
   if(p.m==='tri'){const q=Math.floor((+ref.slice(5,7)-1)/3),a=y+'-'+String(q*3+1).padStart(2,'0'),b=y+'-'+String(q*3+3).padStart(2,'0');return{d:a+'-01',h:b+'-'+String(diasMes(b)).padStart(2,'0')}}
   if(p.m==='anio')return{d:y+'-01-01',h:y+'-12-31'};
-  if(p.m==='rango'){let d=p.d||mesSum(hoy().slice(0,7),-2)+'-01',h=p.h||hoy();if(d>h)[d,h]=[h,d];return{d,h}}
+  if(p.m==='rango'){let d=p.d||mesSum(hoy().slice(0,7),-2)+'-01',h=p.h||hoy();if(d>h)[d,h]=[h,d];if(d<PER_MIN)d=PER_MIN;if(h<PER_MIN)h=PER_MIN;if(h>hoy())h=hoy();return{d,h}}
   return{d:ref+'-01',h:ref+'-'+String(diasMes(ref)).padStart(2,'0')}}
 function perMeses(){const r=perRango(),fin=r.h.slice(0,7),out=[];let k=r.d.slice(0,7),n=0;while(k<=fin&&n++<240){out.push(k);k=mesSum(k,1)}const ma=hoy().slice(0,7);return out.filter(x=>x<=ma).length?out.filter(x=>x<=ma):out}
 function perLabel(min){const p=ui.per,ref=p.ref||hoy().slice(0,7),ma=hoy().slice(0,7);
@@ -7425,19 +7426,19 @@ function perLabel(min){const p=ui.per,ref=p.ref||hoy().slice(0,7),ma=hoy().slice
 const IC_CAL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
 function perHtml(extra){const p=ui.per,ma=hoy().slice(0,7),ref=p.ref||ma;
   const nextOff=p.m==='mes'?ref>=ma:p.m==='tri'?Math.floor((+ref.slice(5,7)-1)/3)>=Math.floor((+ma.slice(5,7)-1)/3)&&ref.slice(0,4)>=ma.slice(0,4)||ref.slice(0,4)>ma.slice(0,4):p.m==='anio'?ref.slice(0,4)>=ma.slice(0,4):true;
-  const r=perRango();
+  const r=perRango(),prevOff=perRango().d<=PER_MIN;
   return`<div class="prd-sel" data-per-box><div class="seg per-seg">${[['mes','Mes'],['tri','Trimestre'],['anio','Año'],['rango','Rango']].map(o=>`<button type="button" class="${p.m===o[0]?'on':''}" data-act="perModo" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>
-   ${p.m==='rango'&&!esMovil()?`<div class="per-nav per-rgc"><button type="button" class="per-l per-lb ${ui._perPop?'on':''}" data-act="perPop" aria-expanded="${ui._perPop?'true':'false'}">${IC_CAL}${esc(perLabel())}<span class="per-car">▾</span></button>${ui._perPop?`<div class="per-pop" role="dialog" aria-label="Elegir rango"><div class="per-pr"><label class="per-f">${IC_CAL}<input type="date" class="date-in" data-per="d" value="${r.d}" aria-label="Desde"></label><span class="per-a">→</span><label class="per-f">${IC_CAL}<input type="date" class="date-in" data-per="h" value="${r.h}" aria-label="Hasta"></label></div><div class="seg sm per-pre">${[3,6,12].map(n=>`<button type="button" data-act="perPre" data-v="${n}">Últimos ${n} meses</button>`).join('')}<button type="button" data-act="perPre" data-v="all">Todo</button></div></div>`:''}</div>`
-   :p.m==='rango'?`<div class="per-rg"><label class="per-f">${IC_CAL}<input type="date" class="date-in" data-per="d" value="${r.d}" aria-label="Desde"></label><span class="per-a">→</span><label class="per-f">${IC_CAL}<input type="date" class="date-in" data-per="h" value="${r.h}" aria-label="Hasta"></label>${extra?`<div class="seg sm per-pre">${[3,6,12].map(n=>`<button type="button" data-act="perPre" data-v="${n}">${n} m</button>`).join('')}<button type="button" data-act="perPre" data-v="all">Todo</button></div>`:''}</div>`
-   :`<div class="per-nav"><button type="button" class="per-b" data-act="perMov" data-d="-1" aria-label="Anterior">‹</button><span class="per-l">${IC_CAL}${esc(perLabel())}</span><button type="button" class="per-b" data-act="perMov" data-d="1" aria-label="Siguiente" ${nextOff?'disabled':''}>›</button></div>`}</div>`}
+   ${p.m==='rango'&&!esMovil()?`<div class="per-nav per-rgc"><button type="button" class="per-l per-lb ${ui._perPop?'on':''}" data-act="perPop" aria-expanded="${ui._perPop?'true':'false'}">${IC_CAL}${esc(perLabel())}<span class="per-car">▾</span></button>${ui._perPop?`<div class="per-pop" role="dialog" aria-label="Elegir rango"><div class="per-pr"><label class="per-f">${IC_CAL}<input type="date" class="date-in" data-per="d" value="${r.d}" min="${PER_MIN}" max="${r.h}" aria-label="Desde"></label><span class="per-a">→</span><label class="per-f">${IC_CAL}<input type="date" class="date-in" data-per="h" value="${r.h}" min="${r.d}" max="${hoy()}" aria-label="Hasta"></label></div><div class="seg sm per-pre">${[3,6,12].map(n=>`<button type="button" data-act="perPre" data-v="${n}">Últimos ${n} meses</button>`).join('')}<button type="button" data-act="perPre" data-v="all">Todo</button></div></div>`:''}</div>`
+   :p.m==='rango'?`<div class="per-rg"><label class="per-f">${IC_CAL}<input type="date" class="date-in" data-per="d" value="${r.d}" min="${PER_MIN}" max="${r.h}" aria-label="Desde"></label><span class="per-a">→</span><label class="per-f">${IC_CAL}<input type="date" class="date-in" data-per="h" value="${r.h}" min="${r.d}" max="${hoy()}" aria-label="Hasta"></label>${extra?`<div class="seg sm per-pre">${[3,6,12].map(n=>`<button type="button" data-act="perPre" data-v="${n}">${n} m</button>`).join('')}<button type="button" data-act="perPre" data-v="all">Todo</button></div>`:''}</div>`
+   :`<div class="per-nav"><button type="button" class="per-b" data-act="perMov" data-d="-1" aria-label="Anterior" ${prevOff?'disabled':''}>‹</button><span class="per-l">${IC_CAL}${esc(perLabel())}</span><button type="button" class="per-b" data-act="perMov" data-d="1" aria-label="Siguiente" ${nextOff?'disabled':''}>›</button></div>`}</div>`}
 function perAplicar(){perGuardar();try{for(const k in CH_CACHE)delete CH_CACHE[k]}catch(e){}
   const r=perRango(),ms=perMeses();ui.lib.desde=r.d;ui.lib.hasta=r.h;ui.anPer='custom';ui.anDesde=ms[0];ui.anHasta=ms[ms.length-1];ui.anMes='';ui._rgOpen=undefined;
   if(ui.lim){ui.lim.libI=ui.lim.libG=50}animar='soft';render()}
 Object.assign(A,{
   perModo:d=>{if(ui.per.m===d.v)return;ui._perPop=d.v==='rango'&&!esMovil();if(d.v==='rango'){const r=perRango();ui.per.d=r.d;ui.per.h=r.h>hoy()?hoy():r.h}ui.per.m=d.v;perAplicar()},
-  perMov:d=>{const n=Number(d.d),p=ui.per;p.ref=mesSum(p.ref||hoy().slice(0,7),p.m==='tri'?3*n:p.m==='anio'?12*n:n);if(p.ref>hoy().slice(0,7))p.ref=hoy().slice(0,7);perAplicar()},
+  perMov:d=>{const n=Number(d.d),p=ui.per;p.ref=mesSum(p.ref||hoy().slice(0,7),p.m==='tri'?3*n:p.m==='anio'?12*n:n);if(p.ref>hoy().slice(0,7))p.ref=hoy().slice(0,7);if(p.ref<PER_MIN.slice(0,7))p.ref=PER_MIN.slice(0,7);perAplicar()},
   perPop:()=>{ui._perPop=!ui._perPop;render()},
-  perPre:d=>{ui._perPop=false;const h=hoy();let ini;if(d.v==='all'){ini=[...state.ventas.map(v=>v.fecha),...state.pagos.map(p=>p.fecha)].filter(Boolean).sort()[0]||h}else ini=mesSum(h.slice(0,7),-(Number(d.v)-1))+'-01';ui.per.d=String(ini).slice(0,10);ui.per.h=h;perAplicar()}});
+  perPre:d=>{ui._perPop=false;const h=hoy();let ini;if(d.v==='all'){ini=PER_MIN}else ini=mesSum(h.slice(0,7),-(Number(d.v)-1))+'-01';ui.per.d=String(ini).slice(0,10);ui.per.h=h;perAplicar()}});
 document.addEventListener('change',e=>{const t=e.target.closest('[data-per]');if(!t)return;ui.per[t.dataset.per]=t.value;perAplicar()});
 /* al arrancar, Analítica y el Libro toman el período guardado */
 {const r=perRango(),ms=perMeses();ui.lib.desde=r.d;ui.lib.hasta=r.h;ui.anPer='custom';ui.anDesde=ms[0];ui.anHasta=ms[ms.length-1]}
