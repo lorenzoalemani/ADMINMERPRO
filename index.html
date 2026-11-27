@@ -2520,6 +2520,16 @@ html:has(.mpd-map.mpd-fs){overflow:hidden}
 .mpd-nar .mpd-b span{display:none}.mpd-nar .mpd-b{width:36px;padding:0;justify-content:center}
 .mpd-nar.mpd-fs .mpd-b span{display:inline}.mpd-nar.mpd-fs .mpd-b{width:auto;padding:0 12px}
 @media (max-width:640px){.mpd-map{height:520px}}
+
+/* Modo privado: montos ocultos solo en esta sesión */
+#btnPriv .i-eyeoff,#btnPriv2 .i-eyeoff{display:none}
+.priv #btnPriv .i-eye,.priv #btnPriv2 .i-eye{display:none}
+.priv #btnPriv .i-eyeoff,.priv #btnPriv2 .i-eyeoff{display:block}
+.priv #btnPriv{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);border-color:color-mix(in srgb,var(--accent) 40%,var(--border))}
+.priv .money-in:not(:focus){filter:blur(6px)}
+
+.uver{display:flex;flex-direction:column;gap:1px;padding:10px 12px 4px;margin-top:6px;border-top:1px solid var(--border);font-size:11.5px;color:var(--dim);line-height:1.4;user-select:text}
+.uver span:first-child{color:var(--text);font-weight:600}
 </style>
 <meta name="apple-mobile-web-app-title" content="MerPro">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2542,6 +2552,7 @@ html:has(.mpd-map.mpd-fs){overflow:hidden}
     <button class="search-btn" id="btnSearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>Buscar cliente o ir a…</span></button>
     <span class="status" id="status">Sin conexión</span>
     <button class="icon-btn" id="btnTheme" aria-label="Cambiar tema"><svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+    <button class="icon-btn" id="btnPriv" aria-label="Ocultar montos" aria-pressed="false" title="Ocultar montos"><svg class="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M3 3l18 18"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
     <button class="icon-btn" id="btnAvisos" aria-label="Avisos" aria-haspopup="true" aria-expanded="false" title="Avisos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="av-bd" id="avBd" hidden>0</span></button>
     <div class="umenu" id="uMenu">
       <button class="ubtn" id="btnUser" aria-haspopup="true" aria-expanded="false"><span class="uav" id="uAv">?</span><span class="utx"><b id="uNom">Sin sesión</b><small id="uRol"></small></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -2549,11 +2560,13 @@ html:has(.mpd-map.mpd-fs){overflow:hidden}
         <div class="uhead"><span class="uav big" id="uAv2">?</span><div><b id="uNom2">Sin sesión</b><small id="uRol2"></small></div></div>
         <button id="btnSync"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg>Actualizar desde Sheets</button>
         <button id="btnConn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></svg>Cambiar planilla</button>
+        <button id="btnPriv2"><svg class="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-eyeoff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M3 3l18 18"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg><span id="privTxt">Ocultar montos</span></button>
         <button id="btnDens"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span id="densTxt">Tablas compactas</span></button>
         <button id="btnTheme2" class="only-ph"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Cambiar modo día / noche</button>
         <button data-act="guia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/></svg>Guía rápida</button>
         <div class="usep"></div>
         <button id="btnLogout" class="danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Cerrar sesión</button>
+        <div class="uver" id="uVer"></div>
       </div>
     </div>
   </header>
@@ -2606,7 +2619,9 @@ const esMovil=()=>matchMedia(MQ_MOV).matches;
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const money=n=>'$'+Math.round(Number(n)||0).toLocaleString('es-AR');
+let PRIV=false;try{PRIV=sessionStorage.getItem('merpro_priv')==='1'}catch(e){}
+const MASK='$ •••••';
+const money=n=>PRIV?MASK:'$'+Math.round(Number(n)||0).toLocaleString('es-AR');
 const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const hoy=()=>new Date().toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'});
 const normFecha=v=>{if(!v)return'';const s=String(v);return s.includes('T')?s.slice(0,10):s};
@@ -2615,7 +2630,7 @@ const fmtFR=f=>{if(!f)return'—';const d=Math.round((new Date(hoy()+'T00:00:00'
   return t?`<span title="${ex}">${t}</span>`:ex};
 const fmtF=f=>{if(!f)return'—';const[a,m,d]=String(f).slice(0,10).split('-');return d+'/'+m+'/'+a.slice(2)};
 const numIn=el=>Number(String(el&&el.value||'').replace(/\D/g,''))||0;
-const compact=n=>{n=Number(n)||0;if(n>=1e6)return '$'+(n/1e6).toFixed(1).replace('.',',')+'M';if(n>=1e3)return '$'+Math.round(n/1e3)+'k';return '$'+Math.round(n)};
+const compact=n=>{if(PRIV)return '$ •••';n=Number(n)||0;if(n>=1e6)return '$'+(n/1e6).toFixed(1).replace('.',',')+'M';if(n>=1e3)return '$'+Math.round(n/1e3)+'k';return '$'+Math.round(n)};
 const mesLabel=(k,corto)=>{const t=new Date(k+'-15T12:00:00').toLocaleDateString('es-AR',{month:corto?'short':'long',year:corto?undefined:'numeric'});return t.charAt(0).toUpperCase()+t.slice(1).replace('.','')};
 const mesPrev=k=>{const[y,m]=k.split('-').map(Number);const d=new Date(y,m-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
 const ICO={
@@ -3077,7 +3092,7 @@ function cmpMes(m,fn,o){o=o||{};const fmt=o.fmt||money,pm=mesPrev(m),act=m===mes
     if(full&&!o.sinAvance){const pct=Math.round(cur/full*100);l2=`<span class="cm-av" title="${esc(MES_L[+pm.slice(5,7)-1])} completo: ${esc(fmt(full))}"><span class="cm-b"><i style="width:${Math.min(100,Math.max(pct,cur?3:0))}%"></i></span><small>Llevás <b>${pct}%</b> de ${MES_L[+pm.slice(5,7)-1]} completo (${(o.fmtC||fmtCorto)(full)})</small></span>`}}
   return`<div class="cmp${o.hero?' cm-hero':''}">${l1}${l2}</div>`;
 }
-const fmtCorto=n=>{n=Number(n)||0;const a=Math.abs(n);return a>=1e6?'$'+(n/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' M':a>=1e4?'$'+Math.round(n/1e3).toLocaleString('es-AR')+' mil':money(n)};
+const fmtCorto=n=>{if(PRIV)return MASK;n=Number(n)||0;const a=Math.abs(n);return a>=1e6?'$'+(n/1e6).toLocaleString('es-AR',{maximumFractionDigits:1})+' M':a>=1e4?'$'+Math.round(n/1e3).toLocaleString('es-AR')+' mil':money(n)};
 const fnCobrado=(d,h)=>state.pagos.filter(p=>enRango(p.fecha,d,h)).reduce((s,p)=>s+Number(p.monto||0),0);
 const fnVendido=(d,h)=>vigentes().filter(v=>enRango(v.fecha,d,h)).reduce((s,v)=>s+Number(v.precioARS||0),0);
 const chipD=(a,b)=>{if(mesNuevo()||!b)return'';const p=Math.round((a-b)/b*100);return`<span class="chip ${p>=0?'good':'bad'}">${p>=0?'▲':'▼'} ${Math.abs(p)}%</span>`};
@@ -7513,7 +7528,12 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261126024813';
+const MP_BUILD='20261127140109';
+/* versión y fecha de la última actualización, en el menú del usuario */
+(()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
+  const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
+  const ver=d.toLocaleDateString('en-CA',tz).replace(/-/g,'.')+'.'+h.replace(':','');
+  const el=document.getElementById('uVer');if(el)el.innerHTML='<span>MerPro · versión '+ver+'</span><span>Actualizada el '+f+' a las '+h+'</span>'})();
 (()=>{if(!/^https?:/.test(location.protocol))return;let avisado=false;
   const chequear=async()=>{if(avisado||document.hidden)return;try{const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'});if(!r.ok)return;const t=await r.text();const m=t.match(/const MP_BUILD='(\d{14})'/);if(!m||m[1]===MP_BUILD||m[1]<MP_BUILD)return;
     avisado=true;const b=document.createElement('div');b.className='upd-bar';b.innerHTML='<span><b>Hay una versión nueva de MerPro</b><small>Actualizá para tener los últimos cambios.</small></span><button type="button" class="btn primary sm">Actualizar</button><button type="button" class="upd-x" aria-label="Más tarde">×</button>';
@@ -7686,7 +7706,7 @@ const mpCurva=pts=>{const n=pts.length;if(n<3)return'';const f=v=>v.toFixed(1);l
 /* ===== Mapa de ventas · "Panel de control": el mapa ocupa todo y los datos flotan encima ===== */
 DRAW.mapa=function(el){
   const vs=ventasEn(mesesSel()),M=ui.anProvM||'ventas',val=v=>M==='fact'?Number(v.precioARS||0):M==='unid'?unidadesDe(v):1;
-  const fmtC=M==='fact'?(n=>n>=1e6?(n>=1e7?Math.round(n/1e6):String(Math.round(n/1e5)/10).replace('.',','))+'M':n>=1e3?Math.round(n/1e3)+'k':String(Math.round(n))):(n=>String(Math.round(n)));
+  const fmtC=M==='fact'?(n=>PRIV?'•••':n>=1e6?(n>=1e7?Math.round(n/1e6):String(Math.round(n/1e5)/10).replace('.',','))+'M':n>=1e3?Math.round(n/1e3)+'k':String(Math.round(n))):(n=>String(Math.round(n)));
   {const sb=el.closest('.card')&&el.closest('.card').querySelector('.chead .sub');if(sb)sb.textContent=(M==='fact'?'Facturación':M==='unid'?'Unidades vendidas':'Ventas')+' según la ciudad y provincia del cliente. Las ciudades cercanas se agrupan; acercá el mapa para separarlas.'}
   const pts={};let sinCiu=0;const sinUb=new Set();
   vs.forEach(v=>{const c=CLI[v.clienteId]||{},ci=String(c.ciudad||'').replace(/ /g,' ').trim();
@@ -7965,6 +7985,12 @@ $('#btnSearch').onclick=()=>A.buscar();
 $('#btnTheme').onclick=()=>{const n=document.documentElement.getAttribute('data-theme')==='light'?'dark':'light';const set=()=>document.documentElement.setAttribute('data-theme',n);try{localStorage.setItem('merpto_tema',n)}catch(e){}if(document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches)document.startViewTransition(set);else set()};
 $('#btnSync').onclick=()=>cargar();
 function aplicarDens(){let d='';try{d=localStorage.getItem('merpto_dens')||''}catch(e){}document.body.classList.toggle('dens-c',d==='c');const t=$('#densTxt');if(t)t.textContent=d==='c'?'Tablas cómodas':'Tablas compactas'}
+function aplicarPriv(){document.body.classList.toggle('priv',PRIV);const b=$('#btnPriv');if(b){b.setAttribute('aria-pressed',PRIV);b.title=PRIV?'Mostrar montos':'Ocultar montos';b.setAttribute('aria-label',b.title)}const t=$('#privTxt');if(t)t.textContent=PRIV?'Mostrar montos':'Ocultar montos'}
+function togglePriv(){PRIV=!PRIV;try{if(PRIV)sessionStorage.setItem('merpro_priv','1');else sessionStorage.removeItem('merpro_priv')}catch(e){}aplicarPriv();try{render()}catch(e){}toast(PRIV?'Montos ocultos en esta sesión. Tocá el ojo para volver a verlos.':'Montos visibles')}
+/* los mensajes que se copian o se mandan por WhatsApp siempre llevan los montos reales, aunque la pantalla los oculte */
+{const _real=f=>function(){const p=PRIV;PRIV=false;try{return f.apply(this,arguments)}finally{PRIV=p}};
+ try{mensajeEtapa=_real(mensajeEtapa)}catch(e){}try{envioMsgTxt=_real(envioMsgTxt)}catch(e){}try{mensajeSaldos=_real(mensajeSaldos)}catch(e){}try{mensajeTerminado=_real(mensajeTerminado)}catch(e){}try{envioMsgRapido=_real(envioMsgRapido)}catch(e){}}
+$('#btnPriv').onclick=togglePriv;$('#btnPriv2').onclick=()=>{const p=$('#uPop');if(p)p.hidden=true;togglePriv()};aplicarPriv();
 $('#btnDens').onclick=()=>{let d='';try{d=localStorage.getItem('merpto_dens')||'';localStorage.setItem('merpto_dens',d==='c'?'':'c')}catch(e){}aplicarDens()};
 aplicarDens();
 $('#status').onclick=()=>{if(ENDPOINT&&TOKEN){procesarCola().then(()=>cargar())}};
