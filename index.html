@@ -2855,9 +2855,9 @@ const pagosDeVenta=id=>state.pagos.filter(p=>p.ventaId===id);
 const debeDe=v=>esCancelada(v)?0:Math.max(0,Number(v.precioARS||0)-pagadoDe(v));
 const itemsTxt=v=>{const its=(v.items&&v.items.length)?v.items:((v.estado==='cancelada'&&v.cancelacion&&Array.isArray(v.cancelacion.items))?v.cancelacion.items:[]);return its.length?its.map(i=>nombreProd(i.productoId)+(i.color?' ('+i.color+')':'')+' ×'+i.cantidad).join(', '):'—'};
 const personaNom=id=>{const p=state.personas.find(x=>x.id===id);return p?p.nombre:''};
-/* Colores de "quién recibió la plata": paleta propia (fucsia, lima, cian, rosa…) para no confundirse con los colores de tipo de pago.
+/* Colores de "quién recibió la plata": paleta propia en tonos de verde para no confundirse con los colores de tipo de pago.
    Fijo por persona: primero Producción, después Comercial, después el resto por nombre. */
-const REC_PAL=['#D946EF','#84CC16','#06B6D4','#FB7185','#FACC15','#C08457','#A78BFA','#2DD4BF'],REC_NEG='#64748B';
+const REC_PAL=['#22C55E','#A3E635','#15803D','#86EFAC','#65A30D','#D9F99D','#166534','#4ADE80'],REC_NEG='#64748B';
 const colPersona=id=>{if(!id||id==='__neg')return REC_NEG;const ord=[...state.personas].sort((a,b)=>(b.esProveedor?2:b.esSocio?1:0)-(a.esProveedor?2:a.esSocio?1:0)||String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));const i=ord.findIndex(p=>p.id===id);return i<0?REC_NEG:REC_PAL[i%REC_PAL.length]};
 const colPorNombre=n=>{if(n==='Otros')return '#B6BFCE';const p=state.personas.find(x=>x.nombre===n);return p?colPersona(p.id):REC_NEG};
 const proveedor=()=>state.personas.find(p=>p.esProveedor)||null, socio=()=>state.personas.find(p=>p.esSocio)||null;
@@ -7590,7 +7590,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261130143441';
+const MP_BUILD='20261130143835';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
