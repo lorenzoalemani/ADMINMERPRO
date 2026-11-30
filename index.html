@@ -3932,6 +3932,8 @@ const tipoTxt=t=>t==='Pago completo'?'Completo':t;
 const TIPO_COL={'Seña':'#4A78FF','Adelanto':'#1FBFAE','Resto':'#9B7CF8','Pago completo':'#F5A623','Otro':'#8FA0BC'};
 Object.assign(ui,{anTab:'dinero',anPer:'1',anAnios:null,anDesde:mesPrev(mesActual()),anHasta:mesActual(),anMes:'',anMet:'dinero',anMetC:'unidades',anRepVista:'linea',anCdV:'tipo',anProv:null,anProvO:'',anProvM:'ventas'});
 const mk=f=>(f||'').slice(0,7);
+/* Suma en una sola pasada: {clave:{mes:total}}. Evita filtrar la lista entera una vez por mes y por serie. */
+const sumaPor=(arr,key,val)=>{const o={};for(const x of arr){const k=key(x),m=mk(x.fecha),r=o[k]||(o[k]={});r[m]=(r[m]||0)+val(x)}return o};
 const iniDatos=()=>[...state.ventas.map(v=>mk(v.fecha)),...state.pagos.map(p=>mk(p.fecha))].filter(Boolean).sort()[0]||mesActual();
 const iniGastos=()=>state.insumos.map(i=>mk(i.fecha)).filter(Boolean).sort()[0]||mesActual();
 const conInfo=(ms,ini)=>i=>ms[i]>=ini&&ms[i]<=mesActual();
@@ -4038,16 +4040,6 @@ function notaMes(k,ds,ps,tp,hoyS){
     out.push(r+'.')}
   const flojo=rank.filter(x=>x.o.n>=2&&x.a<prom*.15).map(x=>DW[x.w]);
   if(flojo.length&&flojo.length<=2)out.push(`Los ${flojo.join(' y los ')} casi no entra plata.`);
-  /* tipos de pago */
-  const tt=porT(ps),sn=ps.filter(p=>tp(p)==='Seña');
-  if(tt.length){r=`La mayor parte fueron <b>${PL[tt[0][0]]||tt[0][0]}</b> (${pct(tt[0][1]/T)} de lo cobrado)`;
-    if(sn.length&&tt[0][0]!=='Seña')r+=sn.length>1?`. Hubo <b>${sn.length} señas</b> por ${money(sum(sn))}: ventas nuevas que arrancan`:`. Hubo <b>1 seña</b> por ${money(sum(sn))}: una venta nueva que arranca`;
-    else if(sn.length)r+=`: ${sn.length} seña${sn.length>1?'s':''} de ventas nuevas`;
-    out.push(r+'.')}
-  /* quién recibió */
-  {const t={};ps.forEach(p=>{const k=p.receptorId||'__neg';t[k]=(t[k]||0)+Number(p.monto||0)});const e=Object.entries(t).sort((a,b)=>b[1]-a[1]),nm=k=>k==='__neg'?'sin asignar':esc(corto(personaNom(k)||'sin asignar')),dot=k=>`<i class="rec-d" style="background:${colPersona(k)}"></i>`;
-    if(e.length){r=e[0][0]==='__neg'?`La mayor parte (${pct(e[0][1]/T)}) quedó ${dot(e[0][0])}<b>sin asignar</b> a quién la recibió`:`La plata la recibió sobre todo ${dot(e[0][0])}<b>${nm(e[0][0])}</b> (${pct(e[0][1]/T)})`;
-      if(e[1])r+=`, después ${dot(e[1][0])}<b>${nm(e[1][0])}</b> (${pct(e[1][1]/T)})`;out.push(r+'.')}}
   /* mejor día */
   const best=Object.entries(dia).sort((x,y)=>sum(y[1])-sum(x[1]))[0];
   if(best&&best[1].length){const g=[...best[1]].sort((x,y)=>y.monto-x.monto)[0],bt=sum(best[1]),mt=porT(best[1])[0];
@@ -4176,16 +4168,24 @@ const DRAW={
     const top=Object.entries(tot).sort((a,b)=>b[1]-a[1]).slice(0,4).map(e=>e[0]);
     const nombre=p=>{const n=personaNom(p.receptorId)||'Negocio';return top.includes(n)?n:'Otros'};
     const names=[...top,...(Object.keys(tot).length>4?['Otros']:[])];
-    barChart(el,{cover:conInfo(ms,iniDatos()),labels:lblMes(ms),tips:tipMes(ms),keys:ms,sel:ui.anMes,stacked:true,drill:(k,ser)=>drillPagos(k,ser,(p,sr)=>nombre(p)===sr.g,ser&&ser.n),series:fixN(names.map((n,j)=>({n,g:n,c:colPorNombre(n),v:ms.map(m=>ps.filter(p=>mk(p.fecha)===m&&nombre(p)===n).reduce((a,p)=>a+p.monto,0))})))});
+    const ser=(G=>fixN(names.map((n,j)=>({n,g:n,c:colPorNombre(n),v:ms.map(m=>(G[n]||{})[m]||0)}))))(sumaPor(ps,nombre,p=>Number(p.monto||0)));
+    let uno=null;if(ms.length===1){const T=ser.reduce((q,x)=>q+(x.v[0]||0),0);
+      uno={h:220,noLegend:true,foot:`<div class="cp-s"><div class="cp-st"><span>Ingresó en el mes</span><b class="num">${money(T)}</b></div><div class="cp-sp"><span>${ps.length} pago${ps.length===1?'':'s'}</span></div>${[...ser].filter(x=>x.v[0]).sort((a,b)=>b.v[0]-a.v[0]).map(x=>`<div class="cp-sr"><i style="background:${x.c};border-radius:50%"></i><span>${esc(x.n)}</span><b class="num">${money(x.v[0])}</b><em>${T?Math.round(x.v[0]/T*100)+'%':''}</em></div>`).join('')}</div>`}}
+    barChart(el,{...(uno||{}),cover:conInfo(ms,iniDatos()),labels:lblMes(ms),tips:tipMes(ms),keys:ms,sel:ui.anMes,stacked:true,drill:(k,ser)=>drillPagos(k,ser,(p,sr)=>nombre(p)===sr.g,ser&&ser.n),series:ser});
   },
   tipo(el){
     const ms=mesesRango(),ps=pagosEn(ms);
-    barChart(el,{cover:conInfo(ms,iniDatos()),labels:lblMes(ms),tips:tipMes(ms),keys:ms,sel:ui.anMes,stacked:true,drill:(k,ser)=>drillPagos(k,ser,(p,sr)=>(TIPO_COL[p.tipo]?p.tipo:'Otro')===sr.t,ser&&ser.n),series:Object.keys(TIPO_COL).map(t=>({n:tipoTxt(t),t,c:TIPO_COL[t],v:ms.map(m=>ps.filter(p=>mk(p.fecha)===m&&(TIPO_COL[p.tipo]?p.tipo:'Otro')===t).reduce((a,p)=>a+p.monto,0))}))});
+    const G=sumaPor(ps,p=>TIPO_COL[p.tipo]?p.tipo:'Otro',p=>Number(p.monto||0)),ser=Object.keys(TIPO_COL).map(t=>({n:tipoTxt(t),t,c:TIPO_COL[t],v:ms.map(m=>(G[t]||{})[m]||0)}));
+    let uno=null;if(ms.length===1){const tot=ser.reduce((q,x)=>q+(x.v[0]||0),0);
+      uno={h:220,noLegend:true,foot:`<div class="cp-s"><div class="cp-st"><span>Cobrado en el mes</span><b class="num">${money(tot)}</b></div><div class="cp-sp"><span>${ps.length} pago${ps.length===1?'':'s'}</span></div>${ser.filter(x=>x.v[0]).map(x=>`<div class="cp-sr"><i style="background:${x.c}"></i><span>${esc(x.n)}</span><b class="num">${money(x.v[0])}</b><em>${tot?Math.round(x.v[0]/tot*100)+'%':''}</em></div>`).join('')}</div>`}}
+    barChart(el,{...(uno||{}),cover:conInfo(ms,iniDatos()),labels:lblMes(ms),tips:tipMes(ms),keys:ms,sel:ui.anMes,stacked:true,drill:(k,ser)=>drillPagos(k,ser,(p,sr)=>(TIPO_COL[p.tipo]?p.tipo:'Otro')===sr.t,ser&&ser.n),series:ser});
   },
   cobroPend(el){
-    const ms=mesesRango(),vs=vigentes();
-    const ser=Object.keys(TIPO_COL).map(t=>({n:tipoTxt(t),t,c:TIPO_COL[t],v:ms.map(m=>vs.filter(v=>mk(v.fecha)===m).reduce((a,v)=>a+state.pagos.filter(p=>p.ventaId===v.id&&(TIPO_COL[p.tipo]?p.tipo:'Otro')===t).reduce((x,p)=>x+p.monto,0),0))}));
-    ser.push({n:'Pendiente',t:'__pend',c:'#F87171',hollow:true,v:ms.map(m=>vs.filter(v=>mk(v.fecha)===m).reduce((a,v)=>a+debeDe(v),0))});
+    const ms=mesesRango(),MS=new Set(ms),vs=vigentes().filter(v=>MS.has(mk(v.fecha))),VM={},G={},PEN={};
+    vs.forEach(v=>{const m=mk(v.fecha);VM[v.id]=m;PEN[m]=(PEN[m]||0)+debeDe(v)});
+    state.pagos.forEach(p=>{const m=VM[p.ventaId];if(!m)return;const t=TIPO_COL[p.tipo]?p.tipo:'Otro',r=G[t]||(G[t]={});r[m]=(r[m]||0)+Number(p.monto||0)});
+    const ser=Object.keys(TIPO_COL).map(t=>({n:tipoTxt(t),t,c:TIPO_COL[t],v:ms.map(m=>(G[t]||{})[m]||0)}));
+    ser.push({n:'Pendiente',t:'__pend',c:'#F87171',hollow:true,v:ms.map(m=>PEN[m]||0)});
     const xr=(n,v,c)=>`<div class="r tot"><span>${n}</span><span class="num" style="color:${c}">${money(v)}</span></div>`;
     let uno=null;if(ms.length===1){const tot=ser.reduce((q,x)=>q+(x.v[0]||0),0),pen=ser[ser.length-1].v[0]||0,cob=tot-pen,pc=tot?cob/tot*100:0;
       uno={h:220,noLegend:true,foot:`<div class="cp-s"><div class="cp-st"><span>Vendido en el mes</span><b class="num">${money(tot)}</b></div><div class="cp-sb"><i style="width:${pc.toFixed(1)}%"></i></div><div class="cp-sp"><span><b class="num">${Math.round(pc)}%</b> cobrado</span><span><b class="num">${money(cob)}</b></span></div>${ser.filter(x=>x.v[0]).map(x=>`<div class="cp-sr${x.hollow?' pen':''}"><i style="${x.hollow?`border:1.5px dashed ${x.c}`:`background:${x.c}`}"></i><span>${esc(x.n)}</span><b class="num">${money(x.v[0])}</b><em>${tot?Math.round(x.v[0]/tot*100)+'%':''}</em></div>`).join('')}</div>`}}
@@ -4199,9 +4199,10 @@ const DRAW={
   cobroDia(el){
     const ms=ui.anMes?[ui.anMes]:mesesRango(),k=ms[ms.length-1]||mesActual(),[yy,mm]=k.split('-').map(Number),nd=new Date(yy,mm,0).getDate(),hoyS=hoy();
     const ds=Array.from({length:nd},(_,i)=>k+'-'+String(i+1).padStart(2,'0')),ps=pagosEn([k]),tp=p=>TIPO_COL[p.tipo]?p.tipo:'Otro';
+    const DR={};ps.forEach(p=>{const k=p.receptorId||'__neg',r=DR[k]||(DR[k]={}),d=String(p.fecha||'').slice(0,10);r[d]=(r[d]||0)+Number(p.monto||0)});
     const porRec=ui.anCdV==='rec',rid=p=>p.receptorId||'__neg',del=d=>p=>String(p.fecha||'').slice(0,10)===d;
-    const ser=porRec?(()=>{const t={};ps.forEach(p=>{t[rid(p)]=(t[rid(p)]||0)+Number(p.monto||0)});return Object.entries(t).sort((a,b)=>(a[0]==='__neg')-(b[0]==='__neg')||b[1]-a[1]).map(([id])=>({n:id==='__neg'?'Sin asignar':corto(personaNom(id)||'Sin asignar'),r:id,c:colPersona(id),v:ds.map(d=>ps.filter(p=>del(d)(p)&&rid(p)===id).reduce((a,p)=>a+Number(p.monto||0),0))}))})()
-      :Object.keys(TIPO_COL).map(t=>({n:tipoTxt(t),t,c:TIPO_COL[t],v:ds.map(d=>ps.filter(p=>String(p.fecha||'').slice(0,10)===d&&tp(p)===t).reduce((a,p)=>a+Number(p.monto||0),0))})).filter(x=>x.v.some(v=>v));
+    const ser=porRec?(()=>{const t={};ps.forEach(p=>{t[rid(p)]=(t[rid(p)]||0)+Number(p.monto||0)});return Object.entries(t).sort((a,b)=>(a[0]==='__neg')-(b[0]==='__neg')||b[1]-a[1]).map(([id])=>({n:id==='__neg'?'Sin asignar':corto(personaNom(id)||'Sin asignar'),r:id,c:colPersona(id),v:ds.map(d=>(DR[id]||{})[d]||0)}))})()
+      :(G=>Object.keys(TIPO_COL).map(t=>({n:tipoTxt(t),t,c:TIPO_COL[t],v:ds.map(d=>(G[t]||{})[d]||0)})).filter(x=>x.v.some(v=>v)))((()=>{const o={};ps.forEach(p=>{const r=o[tp(p)]||(o[tp(p)]={}),d=String(p.fecha||'').slice(0,10);r[d]=(r[d]||0)+Number(p.monto||0)});return o})());
     barChart(el,{h:230,stacked:true,labels:ds.map((_,i)=>String(i+1)),tips:ds.map(d=>{const w=['dom','lun','mar','mié','jue','vie','sáb'][new Date(d+'T12:00').getDay()];return w+' '+fmtF(d)}),keys:ds,series:ser,
       tipExtra:i=>{const n=ps.filter(p=>String(p.fecha||'').slice(0,10)===ds[i]).length;return n?`<div class="r"><span class="dim">${n} pago${n>1?'s':''}</span><span></span></div>`:''},
       drill:(d,sr)=>{const it=[];if(sr)it.push({t:porRec?'Ver lo que recibió <b>'+esc(sr.n)+'</b> el '+esc(fmtF(d)):'Ver <b>'+esc(sr.n)+'</b> del '+esc(fmtF(d))+' en Pagos',f:()=>irDrill('pagos',sr.n+' · '+fmtF(d),p=>String(p.fecha||'').slice(0,10)===d&&(porRec?rid(p)===sr.r:tp(p)===sr.t))});it.push({t:'Ver todos los pagos del '+esc(fmtF(d)),f:()=>irDrill('pagos','Pagos del '+fmtF(d),p=>String(p.fecha||'').slice(0,10)===d)});return it}});
@@ -4210,12 +4211,12 @@ const DRAW={
   fact(el){
     const ms=mesesRango(),vs=state.ventas,P=prodSel();
     anTit(el,P&&'Facturación · '+P,'Lo facturado por este producto cada mes (repartido según el precio de lista de cada venta).');
-    barChart(el,{avg:1,cover:conInfo(ms,iniDatos()),labels:lblMes(ms),tips:tipMes(ms),keys:ms,sel:ui.anMes,drill:P?(k=>drillProd(P,k)):drillVentas,noLegend:true,series:[{n:P||'Facturación',c:'#4A78FF',v:ms.map(m=>vs.filter(v=>mk(v.fecha)===m).reduce((a,v)=>a+(P?partProd(v,P).f:Number(v.precioARS||0)),0))}]});
+    barChart(el,{avg:1,cover:conInfo(ms,iniDatos()),labels:lblMes(ms),tips:tipMes(ms),keys:ms,sel:ui.anMes,drill:P?(k=>drillProd(P,k)):drillVentas,noLegend:true,series:[{n:P||'Facturación',c:'#4A78FF',v:(G=>ms.map(m=>G[m]||0))((sumaPor(vs,()=>0,v=>P?partProd(v,P).f:Number(v.precioARS||0)))[0]||{})}]});
   },
   unid(el){
     const ms=mesesRango(),vs=vigentes(),P=prodSel();
     anTit(el,P&&'Unidades vendidas · '+P,'Cuántas unidades de este producto se vendieron cada mes.');
-    barChart(el,{avg:1,cover:conInfo(ms,iniDatos()),labels:lblMes(ms),tips:tipMes(ms),keys:ms,sel:ui.anMes,drill:P?(k=>drillProd(P,k)):drillVentas,noLegend:true,fmt:v=>v+' u.',fmtY:v=>String(Math.round(v)),series:[{n:P||'Unidades',c:'#4A78FF',v:ms.map(m=>vs.filter(v=>mk(v.fecha)===m).reduce((a,v)=>a+(P?partProd(v,P).u:unidadesDe(v)),0))}]});
+    barChart(el,{avg:1,cover:conInfo(ms,iniDatos()),labels:lblMes(ms),tips:tipMes(ms),keys:ms,sel:ui.anMes,drill:P?(k=>drillProd(P,k)):drillVentas,noLegend:true,fmt:v=>v+' u.',fmtY:v=>String(Math.round(v)),series:[{n:P||'Unidades',c:'#4A78FF',v:(G=>ms.map(m=>G[m]||0))((sumaPor(vs,()=>0,v=>P?partProd(v,P).u:unidadesDe(v)))[0]||{})}]});
   },
   top(el){
     const vs=ventasEn(mesesSel()),t={};
@@ -4354,8 +4355,11 @@ VIEWS.analitica=()=>{
   const tabs=ANTABS;
   const tab=tabs.some(t=>t[0]===ui.anTab)?ui.anTab:'dinero';
   const body={
-    dinero:`<div class="grid2e">${chartCard('ingreso','Ingreso real por mes','Plata que ya entró, por quién la recibió.')}${chartCard('tipo','Ingresos por tipo de pago','Seña, adelanto, resto y pago completo.')}</div>
-      ${(()=>{const mr=mesesRango(),k=ui.anMes||mr[0]||mesActual(),uno=mr.length===1,ver=uno||!!ui.anMes;return `<div class="card chartc cp-c${uno?' cp-1':''}"><div class="chead"><div><h3>Ventas del mes: cobrado y pendiente</h3><div class="sub">Cada barra es lo vendido ese mes, dividido en lo cobrado (por tipo) y lo que falta cobrar.</div></div></div><div class="cp-g"><div class="chart-host" data-ch="cobroPend"></div>${ver?`<div class="cp-d"><div class="cp-dh"><div><b>Cobros día a día · ${esc(mesLabel(k))}</b><span>${ui.anCdV==='rec'?'Cuánto entró cada día y quién recibió la plata. Tocá un nombre abajo para ocultarlo o mostrarlo.':'Cómo se repartieron en el mes las señas, adelantos, restos y pagos completos que entraron.'}</span></div>${toggle('anCdV',[['tipo','Por tipo'],['rec','Quién recibió']],'cdV')}</div><div class="chart-host" data-ch="cobroDia"></div></div>`:''}</div></div>`})()}
+    dinero:(()=>{const mr=mesesRango(),k=ui.anMes||mr[0]||mesActual(),uno=mr.length===1,ver=uno||!!ui.anMes;
+      const tipoC=`<div class="card chartc cp-c${uno?' cp-1':''}"><div class="chead"><div><h3>Ingresos por tipo de pago</h3><div class="sub">Seña, adelanto, resto y pago completo.</div></div></div><div class="cp-g"><div class="chart-host" data-ch="tipo"></div>${ver?`<div class="cp-d"><div class="cp-dh"><div><b>Cobros día a día · ${esc(mesLabel(k))}</b><span>${ui.anCdV==='rec'?'Cuánto entró cada día y quién recibió la plata. Tocá un nombre abajo para ocultarlo o mostrarlo.':'Cómo se repartieron en el mes las señas, adelantos, restos y pagos completos que entraron.'}</span></div>${toggle('anCdV',[['tipo','Por tipo'],['rec','Quién recibió']],'cdV')}</div><div class="chart-host" data-ch="cobroDia"></div></div>`:''}</div></div>`;
+      const pend=chartCard('cobroPend','Ventas del mes: cobrado y pendiente','Cada barra es lo vendido ese mes, dividido en lo cobrado (por tipo) y lo que falta cobrar.');
+      return ver?`<div class="grid2e">${chartCard('ingreso','Ingreso real por mes','Plata que ya entró, por quién la recibió.')}${pend}</div><div style="margin-top:14px">${tipoC}</div>`
+        :`<div class="grid2e">${chartCard('ingreso','Ingreso real por mes','Plata que ya entró, por quién la recibió.')}${chartCard('tipo','Ingresos por tipo de pago','Seña, adelanto, resto y pago completo.')}</div><div style="margin-top:14px">${pend}</div>`})()+`
       <div class="grid2e" style="margin-top:14px">${repCard()}${chartCard('diario','Ingreso acumulado día a día','Plata que fue entrando a lo largo del mes, contra el mes anterior.')}</div>`,
     ventas:`<div class="grid2e">${chartCard('fact','Facturación por mes','Suma del precio final de cada venta.')}${chartCard('unid','Productos vendidos por mes','Unidades de cada mes, sin accesorios.')}</div>
       <div class="grid2e" style="margin-top:14px">${chartCard('top','Top productos más vendidos','Unidades vendidas en '+esc(lab)+'.')}${chartCard('semanas','Ventas semana a semana',(()=>{const q=semMeses(),c=k=>MESES_C[Number(k.slice(5,7))-1]+' '+k.slice(2,4);return 'Comparación de '+c(q.cur)+' con '+c(q.prev)+' y el promedio de los últimos 6 meses.'})(),'',toggle('anMet',[['dinero','Dinero'],['unidades','Productos']]))}</div>`,
@@ -4408,8 +4412,8 @@ Object.assign(A,{
     const h=$('[data-ch="reparto"],[data-ch="repartoEv"]'),card=h&&h.closest('.chartc');if(!card)return;
     const hh=card.getBoundingClientRect().height,t=document.createElement('div');t.innerHTML=repCard();const n=t.firstElementChild;n.style.minHeight=Math.round(hh)+'px';card.replaceWith(n);
     n.style.animation='fadein .35s both';chForce();const nh=$('[data-ch]',n);if(nh)dibujar(nh)},
-  cdV:(d,el)=>{chForce();ui.anCdV=d.v;const y=window.scrollY;render();window.scrollTo(0,y)},
-  anSet:(d,el)=>{chForce();ui[d.k]=d.v;$$(`[data-grp="${d.k}"] button`).forEach(b=>b.classList.toggle('on',b.dataset.v===d.v));const card=el&&el.closest&&el.closest('.chartc'),own=card&&$('[data-ch]',card);if(own&&card.querySelectorAll('[data-ch]').length===1&&d.k!=='anMetC')dibujar(own);else $$('[data-ch]').forEach(dibujar)}
+  cdV:(d,el)=>{if(ui.anCdV===d.v)return;chForce();ui.anCdV=d.v;$$('[data-grp="anCdV"] button').forEach(b=>b.classList.toggle('on',b.dataset.v===d.v));const h=$('[data-ch="cobroDia"]');if(!h)return;h._hid=null;const sb=h.parentNode.querySelector('.cp-dh span');if(sb)sb.textContent=d.v==='rec'?'Cuánto entró cada día y quién recibió la plata. Tocá un nombre abajo para ocultarlo o mostrarlo.':'Cómo se repartieron en el mes las señas, adelantos, restos y pagos completos que entraron.';dibujar(h)},
+  anSet:(d,el)=>{chForce();ui[d.k]=d.v;$$(`[data-grp="${d.k}"] button`).forEach(b=>b.classList.toggle('on',b.dataset.v===d.v));const card=el&&el.closest&&el.closest('.chartc'),own=card&&$('[data-ch]',card);if(own&&d.k!=='anMetC')card.querySelectorAll('[data-ch]').forEach(dibujar);else $$('[data-ch]').forEach(dibujar)}
 });
 
 /* --- Animaciones y hooks de render --- */
@@ -7597,7 +7601,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261130144154';
+const MP_BUILD='20261130163641';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
