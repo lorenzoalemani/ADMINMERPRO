@@ -2622,6 +2622,22 @@ html:has(.mpd-map.mpd-fs){overflow:hidden}
 .scan-hr{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--border);font-size:13.5px}.scan-hr:last-child{border:0}
 .scan-hr>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .scan-hr i{width:8px;height:8px;border-radius:50%;background:#64748b;flex:none}.scan-hr.ok i{background:#34D399}.scan-hr.err i{background:#F87171}.scan-hr.warn i{background:#FBBF24}
+
+.scan-fx-w:empty{display:none}.scan-fx-w{display:grid;place-items:center;padding:22px 0 24px;margin:-10px 0 0;overflow:clip}
+.sfx{position:relative;width:84px;height:84px;display:grid;place-items:center}
+.sfx-c{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;position:relative;z-index:1;background:#16a34a;animation:sfxPop .4s cubic-bezier(.2,1.6,.4,1)}
+.sfx svg{width:46px;height:46px}.sfx path{fill:none;stroke:#fff;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;stroke-dashoffset:60;animation:sfxDraw .35s .08s ease-out forwards}
+.sfx-r{position:absolute;inset:7px;border-radius:50%;border:3px solid #34D399;opacity:0;animation:sfxRing .7s ease-out}.sfx-r.r2{animation-delay:.12s}
+.sfx.err .sfx-c{background:#dc2626;animation:sfxShake .42s cubic-bezier(.36,.07,.19,.97)}.sfx.err path{animation-duration:.25s;animation-delay:0s}
+.sfx.warn .sfx-c{background:#d97706;animation:sfxShake .42s cubic-bezier(.36,.07,.19,.97)}.sfx.warn path{stroke-dasharray:none;stroke-dashoffset:0;animation:none}
+.sfx.err .sfx-r,.sfx.warn .sfx-r{display:none}
+.sfx-ov{position:absolute;inset:0;display:grid;place-items:center;z-index:3;pointer-events:none;background:rgba(0,0,0,.25);animation:sfxOut 1.1s ease forwards}
+@keyframes sfxPop{0%{transform:scale(.55)}100%{transform:none}}
+@keyframes sfxDraw{to{stroke-dashoffset:0}}
+@keyframes sfxRing{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.6);opacity:0}}
+@keyframes sfxShake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-8px)}40%,60%{transform:translateX(8px)}}
+@keyframes sfxOut{0%,70%{opacity:1}100%{opacity:0}}
+.scan-back .modal .body{overflow-x:hidden}
 .scan-back #scanCnt{color:var(--dim)!important}
 .scan-hr.undone{opacity:.5;text-decoration:line-through}
 @media (max-width:700px){.scan-back .modal{max-height:100dvh}}
@@ -5255,7 +5271,16 @@ function scanBuscar(txt){
   m=t.match(/^(?:venta)?([a-z0-9]{3,6})$/i);if(m)return deCod(m[1],0);/* código escrito a mano, el de abajo de las barras */
   return null;
 }
-const scanSon=ok=>{try{const C=scanSon.c||(scanSon.c=new (window.AudioContext||window.webkitAudioContext)());const o=C.createOscillator(),g=C.createGain();o.frequency.value=ok?1320:220;o.type=ok?'sine':'square';g.gain.setValueAtTime(.12,C.currentTime);g.gain.exponentialRampToValueAtTime(.001,C.currentTime+(ok?.12:.3));o.connect(g).connect(C.destination);o.start();o.stop(C.currentTime+(ok?.12:.3))}catch(e){}try{navigator.vibrate&&navigator.vibrate(ok?60:[80,60,80])}catch(e){}};
+/* sonido "ti-ding": dos notas que suben si salió bien, dos que bajan si hay que mirar */
+const scanSon=ok=>{try{const C=scanSon.c||(scanSon.c=new (window.AudioContext||window.webkitAudioContext)());if(C.state==='suspended')C.resume();
+  const nota=(f,t0,d,tipo)=>{const o=C.createOscillator(),g=C.createGain(),st=C.currentTime+t0;o.type=tipo;o.frequency.setValueAtTime(f,st);g.gain.setValueAtTime(0,st);g.gain.linearRampToValueAtTime(.2,st+.006);g.gain.exponentialRampToValueAtTime(.0008,st+d);o.connect(g).connect(C.destination);o.start(st);o.stop(st+d+.02)};
+  if(ok){nota(988,0,.12,'sine');nota(1480,.1,.22,'sine')}else{nota(660,0,.14,'triangle');nota(440,.13,.26,'triangle')}}catch(e){}
+  try{navigator.vibrate&&navigator.vibrate(ok?60:[80,60,80])}catch(e){}};
+/* tilde grande que se dibuja con dos ondas (o cruz que tiembla) */
+const scanFxHtml=t=>`<div class="sfx ${t}"><i class="sfx-r"></i><i class="sfx-r r2"></i><div class="sfx-c"><svg viewBox="0 0 48 48">${t==='ok'?'<path d="M12 25l8 8 16-17"/>':t==='err'?'<path d="M15 15l18 18M33 15L15 33"/>':'<path d="M24 12v15M24 35v.5"/>'}</svg></div></div>`;
+function scanFx(el,t){const cam=$('#scanCamW',el),box=$('#scanFx',el);
+  if(cam&&!cam.hidden){const o=document.createElement('div');o.className='sfx-ov';o.innerHTML=scanFxHtml(t);cam.append(o);setTimeout(()=>o.remove(),1100);if(box)box.innerHTML='';return}
+  if(box){box.innerHTML='';void box.offsetWidth;box.innerHTML=scanFxHtml(t)}}
 /* marca un bulto: devuelve el resultado para mostrar */
 function scanMarcar(v,e,n,o){
   o=o||{};const nom=nombreCli(v.clienteId),prod=nomPrincipal(v)||itemsTxt(v),t=totMain(v)||1,base={v,nom,prod,n,t};
@@ -5291,7 +5316,7 @@ function scanModal(e0,inicial){
     <p class="scan-q" id="scanQ"></p>
     <div class="scan-cam-w" id="scanCamW" hidden><div id="scanCam"></div><div class="scan-cam-msg" id="scanCamMsg">Abriendo la cámara…</div></div>
     <form class="scan-in" id="scanForm"><input data-f="cod" placeholder="Pistola lectora o código a mano" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button type="button" class="btn" data-cam><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M7 12h10"/></svg><span>Cámara</span></button></form>
-    <div id="scanRes" class="scan-res-w"></div>
+    <div id="scanFx" class="scan-fx-w"></div><div id="scanRes" class="scan-res-w"></div>
     <div id="scanHist" class="scan-hist"></div>`,foot:`<span class="msg" data-msg id="scanCnt"></span><div style="display:flex;gap:8px;margin-left:auto"><button class="btn" data-cerrar>Listo</button></div>`});
   el.classList.add('scan-back');
   const inp=$('[data-f="cod"]',el),movil=matchMedia(MQ_MOV).matches;
@@ -5300,9 +5325,9 @@ function scanModal(e0,inicial){
   const tarj=r=>`<div class="scan-r ${r.tipo}"><span class="scan-ic">${r.tipo==='ok'?'✓':r.tipo==='err'?'✕':'!'}</span><div class="scan-t"><b>${esc(r.tit)}</b>${r.v?`<span class="scan-nm">${esc(r.nom)}</span><span class="dim">${esc(r.prod)}${r.n&&r.n<=r.t?` · bulto ${r.n} de ${r.t}`:''}${r.v.transportista?' · '+esc(r.v.transportista):''}</span>`:''}${r.sub?`<span class="dim">${esc(r.sub)}</span>`:''}</div></div>`;
   const pintarHist=()=>{const ok=hist.filter(h=>h.tipo==='ok'&&!h.deshecho).length;$('#scanCnt',el).textContent=ok?`${ok} bulto${ok===1?'':'s'} marcado${ok===1?'':'s'} en esta tanda`:'';
     $('#scanHist',el).innerHTML=hist.length>1?`<div class="scan-hh">Esta tanda</div>`+hist.slice(1).map(h=>`<div class="scan-hr ${h.tipo}${h.deshecho?' undone':''}"><i></i><span><b>${esc(h.nom||'—')}</b> <span class="dim">${esc(h.tit)}${h.n&&h.n<=h.t?' · '+h.n+'/'+h.t:''}</span></span><span class="dim nw">${h.hora}</span></div>`).join(''):''};
-  const mostrar=r=>{r.hora=new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});hist.unshift(r);scanSon(r.tipo==='ok');
+  const mostrar=r=>{r.hora=new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});hist.unshift(r);scanSon(r.tipo==='ok');scanFx(el,r.tipo==='ok'?'ok':r.tipo==='err'?'err':'warn');
     const box=$('#scanRes',el);box.innerHTML=tarj(r)+(r.btn||r.undo||r.elegir?`<div class="scan-acts">${r.elegir?r.elegir.map((v,i)=>`<button type="button" class="btn sm" data-pick="${i}">${esc(nombreCli(v.clienteId))} · ${esc(nomPrincipal(v)||itemsTxt(v))} · ${fmtF(v.fecha)}</button>`).join(''):''}${r.undo?'<button type="button" class="btn sm" data-undo>Deshacer</button>':''}${r.btn?`<button type="button" class="btn sm primary" data-fn>${esc(r.btn)}</button>`:''}</div>`:'');
-    const bu=$('[data-undo]',box);if(bu)bu.onclick=()=>{r.undo();r.deshecho=1;box.innerHTML=tarj({...r,tipo:'info',tit:'Deshecho',sub:'Se volvió a como estaba.'});pintarHist();pintarModo();foco()};
+    const bu=$('[data-undo]',box);if(bu)bu.onclick=()=>{r.undo();r.deshecho=1;box.innerHTML=tarj({...r,tipo:'info',tit:'Deshecho',sub:'Se volvió a como estaba.'});$('#scanFx',el).innerHTML='';pintarHist();pintarModo();foco()};
     const bf=$('[data-fn]',box);if(bf)bf.onclick=()=>{hist.shift();mostrar(r.fn())};
     $$('[data-pick]',box).forEach(b=>b.onclick=()=>{hist.shift();mostrar(scanMarcar(r.elegir[+b.dataset.pick],e,r.nn))});
     const card=$('.scan-r',box);if(card){card.classList.remove('pop');void card.offsetWidth;card.classList.add('pop')}
@@ -5320,7 +5345,7 @@ function scanModal(e0,inicial){
   const foco=()=>{if(!movil||!scanCam)try{inp.focus({preventScroll:true})}catch(_){}};
   $('#scanForm',el).addEventListener('submit',ev=>{ev.preventDefault();const t=inp.value;inp.value='';proc(t)});
   inp.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();const t=inp.value;inp.value='';proc(t)}});
-  $$('.scan-seg button',el).forEach(b=>b.onclick=()=>{e=b.dataset.m;ult={t:'',at:0};$('#scanRes',el).innerHTML='';pintarModo();foco()});
+  $$('.scan-seg button',el).forEach(b=>b.onclick=()=>{e=b.dataset.m;ult={t:'',at:0};$('#scanRes',el).innerHTML='';$('#scanFx',el).innerHTML='';pintarModo();foco()});
   const parar=()=>{const c=scanCam;scanCam=null;if(c){try{c.stop().then(()=>{try{c.clear()}catch(_){}}).catch(()=>{})}catch(_){}}};
   const camBtn=$('[data-cam]',el);
   const camOn=async()=>{if(scanCam){parar();$('#scanCamW',el).hidden=true;camBtn.classList.remove('on');foco();return}
@@ -7913,7 +7938,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261209132003';
+const MP_BUILD='20261209133057';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
