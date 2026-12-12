@@ -2641,6 +2641,9 @@ html:has(.mpd-map.mpd-fs){overflow:hidden}
 .scan-back #scanCnt{color:var(--dim)!important}
 .scan-hr.undone{opacity:.5;text-decoration:line-through}
 @media (max-width:700px){.scan-back .modal{max-height:100dvh}}
+.dp-pop .dp-fav{display:flex;align-items:center;gap:6px;color:#FBBF24}.dp-pop .dp-fav svg{flex:none}
+.dp-pop .dp-i .dp-n2{font-style:normal;font-size:13px;color:var(--dim);margin-left:auto;padding-left:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dp-pop .dp-i .dp-n2+svg{margin-left:8px}
 </style>
 <meta name="apple-mobile-web-app-title" content="MerPro">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -6830,16 +6833,29 @@ function swAviso(o){
       ops.filter(o=>o.value.slice(0,4)===ymA).sort((a,b)=>a.value<b.value?-1:1).forEach(o=>{const i=items.length;const nm=o.textContent.replace(/\s+de\s+\d{4}/,'').trim();items.push({value:o.value,selected:o.selected,textContent:nm});h+=`<button type="button" class="dp-i${o.selected?' on':''}" data-i="${i}"><span>${esc(nm)}</span>${CHK}</button>`});
     }
     lista.innerHTML=h;hi=items.findIndex(o=>o.selected);if(hi<0)hi=0;marcar(true)}
+  /* listas de productos: arriba los 4 más vendidos del último año, abajo todos */
+  function ranking(){const R=ranking;if(R.c&&R.k===state.ventas.length&&Date.now()-R.t<60000)return R.c;
+    const d=new Date();d.setFullYear(d.getFullYear()-1);const lim=d.toISOString().slice(0,10);
+    const cuenta=desde=>{const m={};state.ventas.forEach(v=>{if(esCancelada(v)||String(v.fecha||'')<desde)return;(v.items||[]).forEach(i=>{if(i.productoId)m[i.productoId]=(m[i.productoId]||0)+(+i.cantidad||0)})});return m};
+    let m=cuenta(lim);if(Object.keys(m).length<3)m=cuenta('');R.c=m;R.k=state.ventas.length;R.t=Date.now();return m}
   function pintar(q){
     if(ym)return pintarYM();
     const lista=pop.querySelector('.dp-list');const nq=norm(q||'');let h='';items=[];
-    opciones(cur).forEach(e=>{
-      if(e.g){h+=`<div class="dp-g" data-g>${esc(e.g)}</div>`;return}
-      const o=e.o,t=o.textContent.trim()||'—';if(nq&&!norm(t).includes(nq))return;
-      const i=items.length;items.push(o);
-      h+=`<button type="button" class="dp-i${o.selected?' on':''}${o.disabled?' off':''}${o.value===''?' vac':''}" data-i="${i}"${o.disabled?' disabled':''}><span>${esc(t)}</span><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg></button>`});
+    const ops=opciones(cur),ids=new Set(state.productos.map(p=>p.id));
+    const esProd=!ops.some(e=>e.g)&&ops.filter(e=>e.o&&ids.has(e.o.value)).length>=5,rk=esProd?ranking():{};
+    const add=o=>{const t=o.textContent.trim()||'—',i=items.length;items.push(o);
+      h+=`<button type="button" class="dp-i${o.selected?' on':''}${o.disabled?' off':''}${o.value===''?' vac':''}" data-i="${i}"${o.disabled?' disabled':''}><span>${esc(t)}</span>${CHK}</button>`};
+    const ok=o=>{const t=o.textContent.trim()||'—';return !nq||norm(t).includes(nq)};
+    if(esProd){
+      const vac=ops.filter(e=>e.o&&e.o.value===''),resto=ops.filter(e=>e.o&&e.o.value!=='');
+      if(nq){resto.filter(e=>ok(e.o)).map((e,j)=>({e,j})).sort((a,b)=>(rk[b.e.o.value]||0)-(rk[a.e.o.value]||0)||a.j-b.j).forEach(x=>add(x.e.o))}
+      else{vac.forEach(e=>add(e.o));
+        const top=resto.filter(e=>!e.o.disabled&&rk[e.o.value]>0).sort((a,b)=>rk[b.o.value]-rk[a.o.value]).slice(0,4);
+        if(top.length>=2){h+=`<div class="dp-g dp-fav" data-g><svg viewBox="0 0 20 20" width="13" height="13" fill="currentColor"><path d="M10 1.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/></svg>Más vendidos</div>`;top.forEach(e=>add(e.o));h+=`<div class="dp-g" data-g>Todos los productos</div>`}
+        resto.forEach(e=>add(e.o))}
+    }else ops.forEach(e=>{if(e.g){h+=`<div class="dp-g" data-g>${esc(e.g)}</div>`;return}if(ok(e.o))add(e.o)});
     lista.innerHTML=h||'<div class="dp-n">Sin resultados</div>';
-    hi=items.findIndex(o=>o.selected);if(nq||hi<0)hi=items.findIndex(o=>!o.disabled);marcar(true)}
+    hi=items.findIndex(o=>o.selected);if(nq||hi<0)hi=items.findIndex(o=>!o.disabled&&(nq||o.value!==''));if(hi<0)hi=0;marcar(true)}
   function marcar(scroll){pop.querySelectorAll('.dp-i').forEach(b=>b.classList.toggle('dp-hl',+b.dataset.i===hi));if(scroll){const b=pop.querySelector('.dp-i.dp-hl');if(b)b.scrollIntoView({block:'nearest'})}}
   function elegir(i){const o=items[i];if(!o||o.disabled)return;if(o.anio){ymA=o.value;pintarYM();return}const s=cur;cerrar();if(s.value!==o.value){s.value=o.value;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))}try{s.focus({preventScroll:true})}catch(_){}}
   function mover(d){if(!items.length)return;let n=hi;do{n=(n+d+items.length)%items.length}while(items[n].disabled&&n!==hi);hi=n;marcar(true)}
@@ -7938,7 +7954,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261209133057';
+const MP_BUILD='20261212175746';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
