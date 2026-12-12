@@ -2291,7 +2291,7 @@ table.cards tr:hover .ca-b.wa,table.cards .ca-b.wa:focus-visible,.cm-r .ca-b.wa:
 .per-f input{border:0!important;background:none!important;box-shadow:none!important;padding:0!important;height:auto!important;min-width:0;width:130px;font:inherit;color:var(--text)}
 .per-a{color:var(--dim)}
 .gp-per{margin:6px 0 12px}
-.gp-per .per-seg{display:none}
+.gp-per .prd-sel{flex-wrap:wrap;row-gap:10px}
 @media (max-width:700px),(pointer:coarse) and (max-height:500px) and (orientation:landscape){
  .prd-sel{width:100%;flex-direction:column;align-items:stretch;gap:8px}
  .per-seg{width:100%}.per-seg button{flex:1}
@@ -7954,7 +7954,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261212175746';
+const MP_BUILD='20261212180239';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
