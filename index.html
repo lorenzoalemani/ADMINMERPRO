@@ -2,7 +2,7 @@
 <html lang="es" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://*.googleusercontent.com https://*.google.com; frame-src blob: data:; object-src 'none'; media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://unpkg.com; worker-src blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://cdn.jsdelivr.net https://script.google.com https://*.googleusercontent.com https://*.google.com; frame-src blob: data:; object-src 'none'; media-src 'self' blob: mediastream:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -2644,6 +2644,16 @@ html:has(.mpd-map.mpd-fs){overflow:hidden}
 .dp-pop .dp-fav{display:flex;align-items:center;gap:6px;color:#FBBF24}.dp-pop .dp-fav svg{flex:none}
 .dp-pop .dp-i .dp-n2{font-style:normal;font-size:13px;color:var(--dim);margin-left:auto;padding-left:10px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .dp-pop .dp-i .dp-n2+svg{margin-left:8px}
+
+/* comprobante leído */
+.oc-box{display:none}.oc-box.on{display:block;margin-top:10px;border-radius:14px;border:1px solid var(--border);background:var(--panel-2);padding:12px 14px;font-size:14px}
+.oc-box.bien{border-color:color-mix(in srgb,#34D399 45%,var(--border));background:color-mix(in srgb,#34D399 8%,var(--panel-2))}
+.oc-box.mal{border-color:color-mix(in srgb,#FBBF24 60%,var(--border));background:color-mix(in srgb,#FBBF24 10%,var(--panel-2))}
+.oc-h{font-weight:700;margin-bottom:6px}.oc-box.bien .oc-h{color:#34D399}.oc-box.mal .oc-h{color:#FBBF24}
+.oc-r{display:flex;align-items:center;gap:10px;padding:5px 0;flex-wrap:wrap}.oc-r>span{flex:1 1 220px;min-width:0}.oc-r i{width:8px;height:8px;border-radius:50%;flex:none;background:#64748b}
+.oc-r.ok i{background:#34D399}.oc-r.warn i{background:#FBBF24}.oc-r .btn{flex:none}
+.oc-l{display:flex;align-items:center;gap:10px;color:var(--dim)}
+.oc-sp{width:16px;height:16px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:ocGira .8s linear infinite;flex:none}@keyframes ocGira{to{transform:rotate(360deg)}}
 </style>
 <meta name="apple-mobile-web-app-title" content="MerPro">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3685,6 +3695,7 @@ function formVenta(id,cliId,itemsIni){
   </div>`,foot:footBtns(v?'':'<button class="btn" data-guardar-pago>Guardar y registrar pago</button>')});
   const itemsEl=$('#fvItems',el);
   if(!$('#dlColor')){const dl=document.createElement('datalist');dl.id='dlColor';dl.innerHTML=['Negro','Gris','Negro y Gris'].map(c=>`<option value="${c}">`).join('');document.body.append(dl)}
+  const ocS=$('#fvFile',el)?ocrComprobante(el,{input:$('#fvFile',el),montoEl:$('[data-f="sena"]',el)}):null;
   let comproSena=null;const fvF=$('#fvFile',el);if(fvF)fvF.onchange=async e=>{const f=e.target.files[0];comproSena=null;if(f){comproSena=await comprimir(f);if(!comproSena)err(el,'No se pudo leer la imagen.')}};
   const pintarItems=()=>{itemsEl.innerHTML=FV.items.map((it,i)=>`<div class="itemrow"><select data-i="${i}" data-k="productoId">${optProd(it.productoId)}</select><input data-i="${i}" data-k="color" list="dlColor" placeholder="Color (opcional)" autocomplete="off" value="${esc(it.color||'')}"><input data-i="${i}" data-k="cantidad" type="number" min="1" value="${it.cantidad||1}"><button type="button" class="x" data-quitar="${i}" ${FV.items.length<2?'disabled':''}>×</button></div>`).join('')};
   const leerAj=()=>{const m=n=>numIn($('[data-f="'+n+'"]',el))||0,sg=n=>val(el,n)==='descontar'?-1:1;const p=m('ajPM')*sg('ajPT'),c=m('ajCM')*sg('ajCT');return{extraProveedor:Math.max(0,p),dctoProveedor:Math.max(0,-p),extraJoa:Math.max(0,c),dctoJoa:Math.max(0,-c)}};
@@ -3719,6 +3730,7 @@ function formVenta(id,cliId,itemsIni){
     if(!val(el,'transportista').trim()&&!await confirmar('No cargaste el transportista de esta venta. ¿Guardar igual?'))return;
     if(fecha>hoy()&&!await confirmar('La fecha de la venta es posterior a hoy. ¿Guardar igual?'))return;
     if(!v&&numIn($('[data-f="sena"]',el))>0&&!val(el,'receptor')&&!await confirmar('Cargaste una seña pero no elegiste quién la recibió. Se va a registrar igual, pero no va a figurar en el Libro diario ni en ninguna cuenta. ¿Guardar así?',{si:'Guardar así'})){irCampo(el,$('[data-f="receptor"]',el),'Elegí quién recibió la seña');return}
+    if(ocS&&!v&&numIn($('[data-f="sena"]',el))>0){if($('#fvFile',el).files[0])await ocS.listo();const pr=ocS.problemas();if(pr.length&&!await confirmar('El comprobante de la seña no coincide con lo que cargaste:\n• '+pr.join('\n• ')+'\n\n¿Guardar igual?',{titulo:'Revisá el comprobante',si:'Guardar igual'}))return}
     const senaMonto=v?0:numIn($('[data-f="sena"]',el));
     if(senaMonto>precio&&precio>0){irCampo(el,$('[data-f="sena"]',el),'La seña no puede ser mayor al precio');err(el,'La seña no puede ser mayor al precio de la venta.');return}
     if(senaMonto>0&&ctaS&&!ctaS.ok()){const b=$('[data-f="banco"]',el);irCampo(el,b,'Elegí en qué cuenta entró la seña, o “Sin cuenta”');err(el,'Falta la cuenta de la seña: la venta todavía no se guardó.');return}
@@ -3840,6 +3852,83 @@ function tipoSugerido(v,monto,excluirId){if(!v||!(monto>0))return'';const prev=s
 const TIPO_POR={'Pago completo':'paga el total de la venta en un solo pago','Seña':'es el primer pago y no cubre el total','Resto':'termina de saldar la venta','Adelanto':'es un pago parcial y todavía queda saldo'};
 /* posible pago repetido: mismo cliente, mismo monto, misma fecha (o un día de diferencia) */
 function pagoParecido(clienteId,monto,fecha,excluirId){if(!(monto>0))return null;const f=new Date(String(fecha||hoy()).slice(0,10));return state.pagos.find(x=>x.id!==excluirId&&x.clienteId===clienteId&&Math.abs(Number(x.monto||0)-monto)<1&&Math.abs((new Date(String(x.fecha).slice(0,10))-f)/864e5)<=1)||null}
+/* ===================== Leer el comprobante: a quién le llegó la plata y cuánto =====================
+   Se lee en el navegador (Tesseract, se carga la primera vez desde internet). Compara con "Quién la recibió",
+   "Cuenta" y el monto, y avisa si no coincide. No guarda nada: solo ayuda a cargar bien. */
+const OCR_URL={js:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',worker:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',core:'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1',lang:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/spa@1.0.0/4.0.0_best_int'};
+let ocrWP=null;
+function ocrWorker(){if(ocrWP)return ocrWP;
+  ocrWP=new Promise((res,rej)=>{const go=()=>window.Tesseract.createWorker('spa',1,{workerPath:OCR_URL.worker,corePath:OCR_URL.core,langPath:OCR_URL.lang,logger:()=>{}}).then(res,rej);
+    if(window.Tesseract)return go();const s=document.createElement('script');s.src=OCR_URL.js;s.async=true;s.onload=go;s.onerror=()=>{s.remove();rej(new Error('red'))};document.head.append(s)});
+  ocrWP.catch(()=>{ocrWP=null});return ocrWP}
+async function ocrImagen(file){const url=URL.createObjectURL(file);
+  try{const im=await new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.onerror=j;i.src=url});
+    let w=im.naturalWidth,h=im.naturalHeight;const k=w<900?Math.min(2.2,1100/w):w>1600?1600/w:1;w=Math.round(w*k);h=Math.round(h*k);if(h>4200){w=Math.round(w*4200/h);h=4200}
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);
+    const d=x.getImageData(0,0,w,h),p=d.data;let s=0;for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2];p[i]=p[i+1]=p[i+2]=g;s+=g}
+    if(s/(p.length/4)<110)for(let i=0;i<p.length;i+=4){p[i]=p[i+1]=p[i+2]=255-p[i]}/* comprobante en modo oscuro: se invierte */
+    x.putImageData(d,0,0);return c}finally{URL.revokeObjectURL(url)}}
+async function ocrLeer(file){const [img,w]=await Promise.all([ocrImagen(file),ocrWorker()]);const r=await w.recognize(img);return(r&&r.data&&r.data.text)||''}
+const ctaCorta=c=>{if(!c)return'';const a=String(c.alias||'').trim();return c.banco+(a?(/^\d{10,}$/.test(a)?' ···'+a.slice(-4):' · '+a):'')};
+/* busca en el texto a cuál de nuestras personas y cuentas le llegó, y los montos */
+function ocrAnalizar(raw){
+  const t=norm(raw);
+  const runs=[...String(raw).matchAll(/\d[\d \-.]{4,}\d/g)].map(m=>({d:m[0].replace(/\D/g,''),i:m.index}));
+  const KD=/\b(para|destinatario|destino|beneficiario|receptor|acreditad[oa]|a nombre de|enviaste a|transferiste a|le transferiste|pagaste a)\b/g,KO=/\b(de|origen|ordenante|remitente|desde|debitad[oa])\b/g;
+  const dest=[...t.matchAll(KD)].map(m=>m.index),orig=[...t.matchAll(KO)].map(m=>m.index);
+  const antes=(arr,pos)=>arr.filter(i=>i<=pos).reduce((a,i)=>Math.max(a,i),-1);
+  const hits=[];
+  state.personas.forEach(p=>{
+    const tk=norm(p.nombre).split(/[^a-z0-9]+/).filter(w=>w.length>=3);let nPos=-1;
+    if(tk.length){const re=new RegExp('\\b'+tk[0]+'\\b','g');let m;while((m=re.exec(t))){const ven=t.slice(Math.max(0,m.index-70),m.index+90);if(tk.every(w=>new RegExp('\\b'+w+'\\b').test(ven))){nPos=m.index;break}}}
+    let cta=null,cPos=-1;
+    (Array.isArray(p.cuentas)?p.cuentas:[]).forEach(c=>{const a=String(c.alias||'').trim();if(!a)return;
+      if(/^\d{10,}$/.test(a)){const r=runs.find(r=>r.d.includes(a)||(r.d.length>=7&&a.endsWith(r.d)));if(r&&!cta){cta=c;cPos=r.i}}
+      else{const k=norm(a);if(k.length>=4){const i=t.indexOf(k);if(i>=0&&!cta){cta=c;cPos=i}}}});
+    if(nPos<0&&!cta)return;
+    if(!cta&&Array.isArray(p.cuentas)){/* solo el nombre del banco: sirve si señala una sola cuenta de esa persona */
+      const cs=p.cuentas.filter(c=>c.activa!==false&&norm(c.banco).split(/\s+/).filter(Boolean).every(w=>new RegExp('\\b'+w+'\\b').test(t)));if(cs.length===1)cta=cs[0]}
+    const pos=cPos>=0?cPos:nPos,d=antes(dest,pos),o=antes(orig,pos);
+    hits.push({p,c:cta,s:(nPos>=0?2:0)+(cPos>=0?3:0)+(d>=0&&d>=o&&pos-d<160?2:0)-(o>d?1:0)});
+  });
+  hits.sort((a,b)=>b.s-a.s);
+  /* montos: con $ primero; si no hay, los que tienen puntos de miles */
+  const pm=s=>Number(String(s).replace(/[.\s]/g,'').replace(/,\d{1,2}$/,''))||0;
+  let ms=[...String(raw).matchAll(/(?:\$|ars)\s*(\d{1,3}(?:[.\s]\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/gi)].map(m=>pm(m[1])).filter(v=>v>=100);
+  if(!ms.length)ms=[...String(raw).matchAll(/\b(\d{1,3}(?:\.\d{3})+(?:,\d{2})?)\b/g)].map(m=>pm(m[1])).filter(v=>v>=100);
+  const fr={};ms.forEach(v=>fr[v]=(fr[v]||0)+1);const ppal=ms.length?+Object.keys(fr).sort((a,b)=>fr[b]-fr[a]||b-a)[0]:0;
+  return{dest:hits[0]||null,montos:ms,ppal,texto:raw};
+}
+/* engancha la lectura a un formulario de pago: input de archivo + receptor + cuenta + monto */
+function ocrComprobante(el,{input,montoEl}){
+  const rec=$('[data-f="receptor"]',el),ban=$('[data-f="banco"]',el);if(!input||!rec)return{problemas:()=>[],listo:()=>Promise.resolve()};
+  const box=document.createElement('div');box.className='oc-box';(input.closest('div')||input.parentElement).appendChild(box);
+  let an=null,seq=0,prom=Promise.resolve();
+  const setSel=(s,v)=>{s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))};
+  const checks=()=>{const out=[];if(!an)return out;const d=an.dest,rid=rec.value,bid=ban?ban.value:'';
+    const per=state.personas.find(x=>x.id===rid),cSel=per&&(per.cuentas||[]).find(c=>c.id===bid);
+    if(d){const okP=d.p.id===rid,okC=!d.c||!ban||d.c.id===bid;
+      if(okP&&okC)out.push({t:'ok',h:`Le llegó a <b>${esc(d.p.nombre)}</b>${d.c?' · '+esc(ctaCorta(d.c)):''}. Coincide con lo que elegiste.`});
+      else if(!okP)out.push({t:'warn',h:`El comprobante dice que la plata le llegó a <b>${esc(d.p.nombre)}${d.c?' · '+esc(ctaCorta(d.c)):''}</b>, pero elegiste <b>${esc(per?per.nombre:'Negocio / sin asignar')}</b>.`,txt:`le llegó a ${d.p.nombre}${d.c?' ('+ctaCorta(d.c)+')':''}, no a ${per?per.nombre:'Negocio / sin asignar'}`,
+        b:'Cambiar a '+d.p.nombre+(d.c?' · '+d.c.banco:''),f:()=>{setSel(rec,d.p.id);if(d.c&&ban)setTimeout(()=>setSel(ban,d.c.id),0)}});
+      else out.push({t:'warn',h:`Le llegó a ${esc(d.p.nombre)}, pero a la cuenta <b>${esc(ctaCorta(d.c))}</b> y elegiste <b>${esc(cSel?ctaCorta(cSel):'Sin cuenta')}</b>.`,txt:`entró en ${ctaCorta(d.c)}, no en ${cSel?ctaCorta(cSel):'Sin cuenta'}`,b:'Cambiar a '+d.c.banco,f:()=>setSel(ban,d.c.id)});
+    }else out.push({t:'nada',h:'No encontré en el comprobante a cuál de ustedes le llegó la plata. Revisalo a mano.'});
+    const mv=numIn(montoEl);
+    if(an.montos.length){if(mv>0&&an.montos.some(x=>Math.abs(x-mv)<1))out.push({t:'ok',h:`El monto ${money(mv)} coincide.`});
+      else out.push({t:'warn',h:`El comprobante dice <b>${money(an.ppal)}</b> y cargaste <b>${money(mv)}</b>.`,txt:`el monto es ${money(an.ppal)}, no ${money(mv)}`,b:'Usar '+money(an.ppal),f:()=>{montoEl.value=an.ppal.toLocaleString('es-AR');montoEl.dispatchEvent(new Event('input',{bubbles:true}))}})}
+    return out};
+  const pintar=()=>{if(!an)return;const cs=checks(),mal=cs.some(c=>c.t==='warn');
+    box.className='oc-box on '+(mal?'mal':cs.some(c=>c.t==='nada')?'nada':'bien');
+    box.innerHTML=`<div class="oc-h">${mal?'⚠ El comprobante no coincide':cs.some(c=>c.t==='nada')?'Comprobante leído':'✓ El comprobante coincide'}</div>`+cs.map((c,i)=>`<div class="oc-r ${c.t}"><i></i><span>${c.h}</span>${c.b?`<button type="button" class="btn sm" data-oc="${i}">${esc(c.b)}</button>`:''}</div>`).join('');
+    $$('[data-oc]',box).forEach(b=>b.onclick=()=>{const c=cs[+b.dataset.oc];c&&c.f&&c.f();setTimeout(pintar,30)})};
+  input.addEventListener('change',()=>{const f=input.files&&input.files[0];const my=++seq;an=null;
+    if(!f||!/^image\//.test(f.type||'image/')){box.className='oc-box';box.innerHTML='';return}
+    box.className='oc-box on cargando';box.innerHTML='<div class="oc-l"><span class="oc-sp"></span>Leyendo el comprobante para ver a quién le llegó…</div>';
+    prom=ocrLeer(f).then(t=>{if(my!==seq||!el.isConnected)return;an=ocrAnalizar(t);pintar()}).catch(e=>{if(my!==seq)return;box.className='oc-box on nada';box.innerHTML=`<div class="oc-l">No pude leer el comprobante${e&&/red/.test(e.message)?' (hace falta internet la primera vez)':''}. Revisá a mano a quién le llegó.</div>`})});
+  [rec,ban].forEach(s=>s&&s.addEventListener('change',()=>setTimeout(pintar,0)));if(montoEl)montoEl.addEventListener('input',pintar);
+  return{problemas:()=>checks().filter(c=>c.t==='warn').map(c=>c.txt),
+    listo:()=>Promise.race([prom,new Promise(r=>setTimeout(r,20000))])};
+}
 function formPago(id,ventaId){
   const p=id?state.pagos.find(x=>x.id===id):null;
   const vId0=p?p.ventaId:ventaId;let compro=null,quitarCo=false;
@@ -3873,6 +3962,7 @@ function formPago(id,ventaId){
    rs.addEventListener('change',pin);pin()}
   const vco=$('[data-verco]',el);if(vco)vco.onclick=()=>abrirArchivoPrivado(p.comprobante);
   const qco=$('[data-quitarco]',el);if(qco)qco.onclick=()=>{quitarCo=true;$('#fpCoAct',el).innerHTML='<span>El comprobante se va a quitar al guardar.</span><button type="button" class="btn sm ghost" data-deshacerco>Deshacer</button>';$('[data-deshacerco]',el).onclick=()=>{quitarCo=false;$('#fpCoAct',el).innerHTML='<span>Se mantiene el comprobante actual.</span>'}};
+  const oc=ocrComprobante(el,{input:$('#fpFile',el),montoEl:m});
   $('#fpFile',el).onchange=async e=>{if(e.target.files[0])quitarCo=false;const f=e.target.files[0];if(f){compro=await comprimir(f);err(el,compro?'':'No se pudo leer la imagen.')}};
   $('[data-guardar]',el).onclick=async ()=>{
     const ventaId2=$('#fpVenta',el).dataset.id||vSel;const v=VEN[ventaId2];
@@ -3882,6 +3972,7 @@ function formPago(id,ventaId){
     {const s=tipoSugerido(v,monto,p&&p.id);if(s&&tipo!==s&&!await confirmar(`Elegiste «${tipo}», pero por el monto corresponde «${s}»: este pago ${TIPO_POR[s]}.\n¿Guardar igual como «${tipo}»?`,{titulo:'Revisá el tipo de pago',si:'Guardar como '+tipo})){tipoAviso();return}}
     if(['Seña','Pago completo'].includes(tipo)&&pagosDeVenta(ventaId2).some(x=>x.tipo===tipo)&&!await confirmar(`Esta venta ya tiene un pago de tipo «${tipo}». ¿Guardar otro igual?`,{titulo:'Revisá el tipo de pago',si:'Guardar igual'}))return;
     {const dup=!p&&pagoParecido(v.clienteId,monto,val(el,'fecha'));if(dup&&!await confirmar(`Ya hay un pago de ${money(dup.monto)} de ${nombreCli(v.clienteId)} con fecha ${fmtF(dup.fecha)} (${dup.tipo||'Pago'}).\n¿Es un pago distinto? Si es el mismo, cancelá para no cargarlo dos veces.`,{titulo:'¿Pago repetido?',si:'Es otro pago, guardar'}))return}
+    {if($('#fpFile',el).files[0]){const bt=$('[data-guardar]',el);bt.disabled=true;await oc.listo();bt.disabled=false}const pr=oc.problemas();if(pr.length&&!await confirmar('El comprobante no coincide con lo que cargaste:\n• '+pr.join('\n• ')+'\n\n¿Guardar igual?',{titulo:'Revisá el comprobante',si:'Guardar igual'}))return}
     if(monto<=0&&!await confirmar('El monto es $0. ¿Guardar igual?'))return;
     if(!val(el,'receptor')&&!await confirmar('No elegiste quién recibió la plata. ¿Guardar igual?'))return;
     if(val(el,'fecha')>hoy()&&!await confirmar('La fecha del pago es posterior a hoy. ¿Guardar igual?'))return;
@@ -7954,7 +8045,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261212180239';
+const MP_BUILD='20261213185011';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
