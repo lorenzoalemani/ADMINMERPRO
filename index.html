@@ -2814,6 +2814,9 @@ tr.cta-r.click:hover .cta-ed .ib{opacity:1;background:var(--panel-2)}
 .rp-k .clk,.rp-c .clk{cursor:pointer;border-radius:8px;transition:background .15s}.rp-k .v.clk:hover,.rp-k .d .clk:hover{text-decoration:underline;text-underline-offset:3px}
 .rp-c .clk:hover{background:color-mix(in srgb,var(--accent,#4A78FF) 8%,transparent)}
 .rp-c .rp-b.clk,.rp-c .rp-d.clk,.rp-c .rp-top .clk{padding:3px 6px;margin-left:-6px;margin-right:-6px}
+.cor-para{margin-top:10px}.cor-para label{font-size:12.5px}
+.usd-f{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:6px}.usd-f>div{min-width:150px}.usd-f input{width:170px}
+.usd-l{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.usd-l .lnk{background:none;border:0;color:var(--dim);cursor:pointer;font-size:15px;padding:0 0 0 4px}
 </style>
 <meta name="apple-mobile-web-app-title" content="MerPro">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -6367,7 +6370,11 @@ function repIr(d){
   if(k==='deuda'){const et=v=>uMain(v,'fabricar')>0?'sinFab':uMain(v,'embalar')>0?'fabSinEmb':'embSinEnt',T={sinFab:'sin fabricar',fabSinEmb:'fabricadas sin embalar',embSinEnt:'embaladas sin entregar'};
     return irDrill('ventas','Por cobrar'+(n?' · '+T[n]:'')+' (hoy)',v=>!esCancelada(v)&&v.entregado!=='si'&&debeDe(v)>0&&(!n||et(v)===n))}
 }
-Object.assign(A,{repIr:d=>repIr(d),repSem:d=>{const n=Number(d.d);ui.repSem=n?sumDias(ui.repSem||sumDias(lunesDe(hoy()),-7),n):sumDias(lunesDe(hoy()),-7);render()},
+Object.assign(A,{usdGuardar:()=>{if(!W())return;const m=($('#usdMes')||{}).value,v=Number(String(($('#usdVal')||{}).value||'').replace(/\./g,'').replace(',','.'));
+  if(!/^\d{4}-\d{2}$/.test(m||'')){toast('Elegí el mes.',true);return}if(!(v>0)){toast('Escribí cuántos pesos vale 1 dólar.',true);return}
+  const o=usdMeses();o[m]=v;usdGuardarMeses(o,`Dólar de ${mesLbl(m)}: ${money(v)}`);toast(`Dólar de ${mesLbl(m)} guardado: ${money(v)}.`)},
+ usdBorrar:d=>{if(!W())return;const o=usdMeses();delete o[d.k];usdGuardarMeses(o,`Dólar de ${mesLbl(d.k)}: quitado`)},
+ repIr:d=>repIr(d),repSem:d=>{const n=Number(d.d);ui.repSem=n?sumDias(ui.repSem||sumDias(lunesDe(hoy()),-7),n):sumDias(lunesDe(hoy()),-7);render()},
   repMail:async()=>{if(cola.length){notificar({tipo:'aviso',msg:'Hay cambios sin sincronizar. Esperá unos segundos.'});return}const pr=mostrarProgreso('Enviando el reporte semanal…');try{const r=await apiPost({action:'resumen',tipo:'semanal'});pr.terminar(r.ocupado?'aviso':'exito',r.ocupado?'El servidor está ocupado. Probá de nuevo.':`Reporte semanal enviado a ${r.destino}.`)}catch(e){pr.terminar('error','No se pudo enviar. Si es la primera vez, pegá el Apps Script nuevo y publicalo.',{detalle:e.message})}}});
 function formEntrada(prodId){
   const el=modal({titulo:'Registrar entrada de stock',sub:'Mercadería que ingresó: se suma al stock físico del producto.',ancho:520,body:`<div class="fgrid">
@@ -6623,6 +6630,7 @@ async function quitarInsComp(id){
 Object.assign(A,{anexarInsComp:d=>anexarInsComp(d.id),quitarInsComp:d=>quitarInsComp(d.id)});
 /* ===== Sistema: correos automáticos + registro de actividad (igual que la app anterior) ===== */
 const REPORTE_INFO={
+  mensual:{txt:'Todo junto: resumen, productos vendidos, cobrado por cuenta, gastos, Alter, producción, deudas, stock, límites, envíos y clientes. Adjunta un Excel con una pestaña por sección.',rango:true,nombre:'Resumen mensual',op:'0 · Resumen mensual (todo junto)'},
   '24h':{txt:'Ventas y pagos cargados en las últimas 24 horas.',rango:false,nombre:'Resumen de 24 horas',op:'1 · Últimas 24 horas'},
   envios:{txt:'Ventas entregadas en el rango elegido (por fecha de entrega), con los bultos. Adjunta el detalle en CSV.',rango:true,nombre:'Envíos',op:'2 · Envíos (entregados)'},
   ventas:{txt:'Ventas del rango elegido, separadas en pagadas completas y señadas / con saldo. Adjunta el detalle en CSV.',rango:true,nombre:'Ventas',op:'3 · Ventas (pagadas y señadas)'},
@@ -6631,28 +6639,36 @@ const REPORTE_INFO={
   deudas:{txt:'Clientes con saldo pendiente hoy. No usa rango de fechas.',rango:false,nombre:'Deudas',op:'6 · Deudas (saldo por cobrar)'}
 };
 const RESUMEN_MAIL_KEY='merpro_resumen_mail';
+/* Dólar del mes: Ajustes · usd_mensual = {"AAAA-MM": valor} */
+const usdMeses=()=>{const a=ajuste('usd_mensual');let o=a&&a.valor;if(typeof o==='string'){try{o=JSON.parse(o)}catch(e){o=null}}return o&&typeof o==='object'?o:{}};
+function usdGuardarMeses(o,det){const v=JSON.stringify(o);let a=ajuste('usd_mensual');if(a){a.valor=v;persist('Ajustes','update',a.id,a,det)}else{a={id:'usd_mensual',valor:v};(state.ajustes=state.ajustes||[]).push(a);persist('Ajustes','create',a.id,a,det)}guardarLocal();render()}
 const LOG_ENT={Personas:'Persona',Clientes:'Cliente',Productos:'Producto',Ventas:'Venta',Pagos:'Pago',Egresos:'Egreso',EntradasStock:'Entrada de stock',Insumos:'Compra de insumo',InsumosCatalogo:'Insumo de catálogo',LibroGastos:'Gasto del libro',LibroIngresos:'Ingreso del libro',LibroSaldos:'Saldo del libro'};
 const LOG_ACC={create:'Creó',update:'Editó',delete:'Eliminó',factura:'Subió factura de',archivo:'Abrió archivo de'};
 const ROL_TXT={completo:'Editor',administracion:'Admin',contabilidad:'Contador',lectura:'Contador'};
 const fmtFH=f=>{if(!f)return'—';const d=new Date(f);if(isNaN(d))return fmtF(f);return d.toLocaleString('es-AR',{timeZone:'America/Argentina/Buenos_Aires',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})};
 const mesLbl=k=>{const[y,m]=(k||'').split('-');if(!y||!m)return k||'';return['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'][Number(m)-1]+' '+y.slice(2)};
-const cfgPorDefecto=()=>({destinatarios:'',diario:{activo:false,hora:21},mensual:{activo:false,dia:1,hora:9,tipos:{envios:true,ventas:true,pagos:true,cierre:true,deudas:false}}});
+const cfgPorDefecto=()=>({destinatarios:'',diario:{activo:false,hora:21,destinatarios:''},semanal:{activo:true,hora:8,destinatarios:''},mensual:{activo:false,dia:1,hora:9,destinatarios:''}});
 let corDraft=null;
-const cfgActual=()=>{if(corDraft)return corDraft;const c=CORREOS_CFG||cfgPorDefecto();return{destinatarios:c.destinatarios||'',diario:{activo:!!(c.diario||{}).activo,hora:Number((c.diario||{}).hora??21)},mensual:{activo:!!(c.mensual||{}).activo,dia:Number((c.mensual||{}).dia||1),hora:Number((c.mensual||{}).hora??9),tipos:{...((c.mensual||{}).tipos||{})}}}};
+const cfgActual=()=>{if(corDraft)return corDraft;const c=CORREOS_CFG||cfgPorDefecto(),d=c.diario||{},w=c.semanal||{activo:true,hora:8},m=c.mensual||{};return{destinatarios:c.destinatarios||'',diario:{activo:!!d.activo,hora:Number(d.hora??21),destinatarios:d.destinatarios||''},semanal:{activo:w.activo!==false,hora:Number(w.hora??8),destinatarios:w.destinatarios||''},mensual:{activo:!!m.activo,dia:Number(m.dia||1),hora:Number(m.hora??9),destinatarios:m.destinatarios||''}}};
 const hrsOpt=sel=>Array.from({length:24},(_,h)=>`<option value="${h}" ${Number(sel)===h?'selected':''}>${String(h).padStart(2,'0')}:00</option>`).join('');
 const diasOpt=sel=>Array.from({length:28},(_,i)=>`<option value="${i+1}" ${Number(sel)===i+1?'selected':''}>${i+1}</option>`).join('');
 const diasAtras=n=>{const d=new Date(hoy()+'T00:00:00');d.setDate(d.getDate()-n);return d.toLocaleDateString('en-CA')};
 
 VIEWS.sistema=()=>{
   const c=cfgActual(),ed=W(),e=correosEstado||{},dis=ed?'':'disabled';
-  const tipos=[['envios','Envíos'],['ventas','Ventas'],['pagos','Pagos por cuenta'],['cierre','Cierre del mes'],['deudas','Deudas']];
-  const estado=(e.ultimoDiario?'último resumen diario: '+fmtF(e.ultimoDiario):'resumen diario: todavía no salió')+' · '+(e.ultimoMensual?'últimos mensuales: '+mesLbl(e.ultimoMensual):'mensuales: todavía no salieron');
-  const correos=`<div class="tcard sis-card"><h3>Correos automáticos</h3><p class="dim sis-sub">Elegí qué reportes se mandan solos, a qué hora y a quién. Horario de Argentina. Los cambios se aplican en la próxima hora en punto.</p>
-  <label for="corDest">Destinatarios (separados por coma)</label><input id="corDest" data-cor="dest" ${dis} placeholder="correo@ejemplo.com, otro@ejemplo.com" autocomplete="off" value="${esc(c.destinatarios)}">
-  <div class="cor-bl ${c.diario.activo?'':'apagado'}" id="corBl0"><div class="cor-fila"><label class="chk"><input type="checkbox" data-cor="dOn" ${dis} ${c.diario.activo?'checked':''}> <span><b>Resumen diario</b> · ventas y pagos de las últimas 24 horas</span></label><div class="cor-cuando"><span>todos los días a las</span><select data-cor="dHora" ${dis}>${hrsOpt(c.diario.hora)}</select></div></div><p class="cor-nota">No se manda si en ese tiempo no hubo ventas ni pagos nuevos.</p></div>
-  <div class="cor-bl ${c.mensual.activo?'':'apagado'}" id="corBl1"><div class="cor-fila"><label class="chk"><input type="checkbox" data-cor="mOn" ${dis} ${c.mensual.activo?'checked':''}> <span><b>Reportes mensuales</b> · con el mes que cerró</span></label><div class="cor-cuando"><span>el día</span><select data-cor="mDia" ${dis}>${diasOpt(c.mensual.dia)}</select><span>a las</span><select data-cor="mHora" ${dis}>${hrsOpt(c.mensual.hora)}</select></div></div>
-    <div class="cor-tipos">${tipos.map(([k,t])=>`<label class="chk"><input type="checkbox" data-cor="t:${k}" ${dis} ${c.mensual.tipos[k]?'checked':''}> ${t}</label>`).join('')}</div></div>
+  const estado=[e.ultimoDiario?'último diario: '+fmtF(e.ultimoDiario):'diario: todavía no salió',e.ultimoSemanal?'último semanal: '+fmtF(e.ultimoSemanal):'semanal: todavía no salió',e.ultimoMensual?'último mensual: '+mesLbl(e.ultimoMensual):'mensual: todavía no salió'].join(' · ');
+  const para=(k,v)=>`<div class="cor-para"><label for="corP_${k}">Enviar a</label><input id="corP_${k}" data-cor="p:${k}" ${dis} placeholder="Los destinatarios generales" autocomplete="off" value="${esc(v)}"></div>`;
+  const correos=`<div class="tcard sis-card"><h3>Correos automáticos</h3><p class="dim sis-sub">Elegí qué correos se mandan solos, a qué hora y a quién. Horario de Argentina. Los cambios se aplican en la próxima hora en punto.</p>
+  <label for="corDest">Destinatarios generales (separados por coma)</label><input id="corDest" data-cor="dest" ${dis} placeholder="correo@ejemplo.com, otro@ejemplo.com" autocomplete="off" value="${esc(c.destinatarios)}"><p class="cor-nota" style="margin-top:4px">Se usan en los correos que no tengan sus propios destinatarios.</p>
+  <div class="cor-bl ${c.diario.activo?'':'apagado'}" id="corBl0"><div class="cor-fila"><label class="chk"><input type="checkbox" data-cor="dOn" ${dis} ${c.diario.activo?'checked':''}> <span><b>Resumen diario</b> · ventas y pagos de las últimas 24 horas</span></label><div class="cor-cuando"><span>todos los días a las</span><select data-cor="dHora" ${dis}>${hrsOpt(c.diario.hora)}</select></div></div>${para('diario',c.diario.destinatarios)}<p class="cor-nota">No se manda si en ese tiempo no hubo ventas ni pagos nuevos.</p></div>
+  <div class="cor-bl ${c.semanal.activo?'':'apagado'}" id="corBl2"><div class="cor-fila"><label class="chk"><input type="checkbox" data-cor="sOn" ${dis} ${c.semanal.activo?'checked':''}> <span><b>Reporte semanal</b> · la semana anterior, de lunes a domingo</span></label><div class="cor-cuando"><span>los lunes a las</span><select data-cor="sHora" ${dis}>${hrsOpt(c.semanal.hora)}</select></div></div>${para('semanal',c.semanal.destinatarios)}</div>
+  <div class="cor-bl ${c.mensual.activo?'':'apagado'}" id="corBl1"><div class="cor-fila"><label class="chk"><input type="checkbox" data-cor="mOn" ${dis} ${c.mensual.activo?'checked':''}> <span><b>Resumen mensual</b> · todo el mes que cerró en un solo correo, con Excel adjunto</span></label><div class="cor-cuando"><span>el día</span><select data-cor="mDia" ${dis}>${diasOpt(c.mensual.dia)}</select><span>a las</span><select data-cor="mHora" ${dis}>${hrsOpt(c.mensual.hora)}</select></div></div>${para('mensual',c.mensual.destinatarios)}
+    <p class="cor-nota">Reemplaza a los 5 mensuales de antes (Envíos, Ventas, Pagos, Cierre y Deudas). Esos siguen disponibles en "Enviar un reporte ahora…".</p></div>
   <div class="cor-acc">${ed?`<button class="btn primary" data-act="corGuardar">Guardar cambios</button><button class="btn" data-act="corEnviar">Enviar un reporte ahora…</button>`:'<span class="dim">Solo el rol Editor puede cambiar esta configuración.</span>'}<span class="dim" style="font-size:13px">${estado}</span></div></div>`;
+  const usdO=usdMeses(),usdK=Object.keys(usdO).sort().reverse(),mAct=hoy().slice(0,7),mPas=mesPrev(mAct);
+  const dolar=`<div class="tcard sis-card"><h3>Dólar del mes</h3><p class="dim sis-sub">El valor que cargues para cada mes se usa para pasar a dólares los montos del resumen mensual. Si un mes no tiene, se usa el último cargado antes.</p>
+  ${ed?`<div class="usd-f"><div><label for="usdMes">Mes</label><input type="month" id="usdMes" value="${usdO[mAct]?mAct:(usdO[mPas]?mAct:mPas)}"></div><div><label for="usdVal">1 USD = $</label><input id="usdVal" inputmode="decimal" placeholder="Ej.: 1450" autocomplete="off"></div><button class="btn primary" data-act="usdGuardar">Guardar</button></div>`:''}
+  ${usdK.length?`<div class="usd-l">${usdK.slice(0,12).map(k=>`<span class="chip-atr"><b>${esc(mesLbl(k))}</b> ${money(usdO[k])}${ed?` <button class="lnk" data-act="usdBorrar" data-k="${k}" title="Quitar" aria-label="Quitar ${esc(mesLbl(k))}">×</button>`:''}</span>`).join('')}</div>`:'<p class="dim" style="margin:10px 0 0;font-size:13px">Todavía no cargaste ningún mes.</p>'}</div>`;
   const desde=ui.f.logDesde===undefined?diasAtras(10):ui.f.logDesde,hasta=ui.f.logHasta||'',tipo=ui.f.logTipo||'';
   const base=(state.log||[]).filter(l=>{const f=(l.fecha||'').slice(0,10);return!(desde&&f<desde)&&!(hasta&&f>hasta)&&!(tipo&&l.tipo!==tipo)});
   const q=norm(ui.q.log||'');const filas=q?base.filter(l=>norm([l.detalle,l.usuario,l.entidad,LOG_ENT[l.entidad]].join(' ')).includes(q)):base;
@@ -6662,7 +6678,7 @@ VIEWS.sistema=()=>{
   const reg=`<h2 class="sis-h2">Registro de actividad</h2><p class="dim sis-sub">Qué se cargó, editó o borró en la app, y los errores de sincronización con Google Sheets. Arranca mostrando los últimos 10 días; ampliá el filtro para ver más atrás.</p>
   <div class="toolbar">${buscador('log','Buscar en el detalle o por quién…')}<label class="sis-f">Desde<input type="date" data-sel="logDesde" value="${esc(desde)}"></label><label class="sis-f">Hasta<input type="date" data-sel="logHasta" value="${esc(hasta)}"></label><select class="sel-fil" data-sel="logTipo" aria-label="Tipo"><option value="">Todo</option><option value="accion" ${tipo==='accion'?'selected':''}>Solo acciones</option><option value="error" ${tipo==='error'?'selected':''}>Solo errores</option></select>${ordSel('log',COLS)}<button class="btn" data-act="logCsv">Exportar CSV</button></div>
   <div class="tcard">${pg.items.length?`<table class="cards"><thead><tr>${['fecha','tipo','que','det','quien','rol'].map(k=>thS('log',COLS,k)).join('')}</tr></thead><tbody>${pg.items.map(l=>`<tr><td data-l="Fecha" class="nw">${fmtFH(l.fecha)}</td><td data-l="Tipo"><span class="pill ${l.tipo==='error'?'bad':'ok'}">${l.tipo==='error'?'Error':'Acción'}</span></td><td data-l="Qué">${que(l)}</td><td data-l="Detalle" class="notas-c">${l.detalle?esc(l.detalle):'<span class="dim">—</span>'}</td><td data-l="Quién">${esc(l.usuario||'—')}</td><td data-l="Rol">${esc(ROL_TXT[l.rol]||'Editor')}</td></tr>`).join('')}</tbody></table>${pg.mas}`:vacio('No hay actividad registrada','Probá ampliando el rango de fechas.')}</div>`;
-  return head('Configuración','Sistema','Correos automáticos y registro de actividad.')+correos+reg;
+  return head('Configuración','Sistema','Correos automáticos, dólar del mes y registro de actividad.')+correos+dolar+reg;
 };
 /* edición del formulario de correos sin re-dibujar la vista */
 document.addEventListener('input',e=>{const f=e.target.closest('[data-cor]');if(!f)return;corCambio(f)});
@@ -6671,18 +6687,20 @@ function corCambio(f){
   const c=corDraft=cfgActual(),k=f.dataset.cor;correosDirty=true;
   if(k==='dest')c.destinatarios=f.value;else if(k==='dOn')c.diario.activo=f.checked;else if(k==='dHora')c.diario.hora=Number(f.value);
   else if(k==='mOn')c.mensual.activo=f.checked;else if(k==='mDia')c.mensual.dia=Number(f.value);else if(k==='mHora')c.mensual.hora=Number(f.value);
-  else if(k.startsWith('t:'))c.mensual.tipos[k.slice(2)]=f.checked;
-  const b0=$('#corBl0'),b1=$('#corBl1');if(b0)b0.classList.toggle('apagado',!c.diario.activo);if(b1)b1.classList.toggle('apagado',!c.mensual.activo);
+  else if(k==='sOn')c.semanal.activo=f.checked;else if(k==='sHora')c.semanal.hora=Number(f.value);
+  else if(k.startsWith('p:'))c[k.slice(2)].destinatarios=f.value;
+  const b0=$('#corBl0'),b1=$('#corBl1'),b2=$('#corBl2');if(b0)b0.classList.toggle('apagado',!c.diario.activo);if(b1)b1.classList.toggle('apagado',!c.mensual.activo);if(b2)b2.classList.toggle('apagado',!c.semanal.activo);
 }
 const mailOk=x=>/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(x);
 async function corGuardar(){
   if(!W())return;if(!ENDPOINT||!conn.ok){toast('Conectá la planilla para guardar la configuración de correos.',true);return}
-  const c=cfgActual(),dest=c.destinatarios.split(/[,;\s]+/).filter(Boolean),mal=dest.find(x=>!mailOk(x));
+  const c=cfgActual(),lst=v=>String(v||'').split(/[,;\s]+/).filter(Boolean),dest=lst(c.destinatarios);
+  const mal=[...dest,...lst(c.diario.destinatarios),...lst(c.semanal.destinatarios),...lst(c.mensual.destinatarios)].find(x=>!mailOk(x));
   if(mal){toast(`El correo "${mal}" no es válido.`,true);return}
-  if(c.mensual.activo&&!Object.values(c.mensual.tipos).some(Boolean)){toast('Tildá al menos un reporte mensual, o apagá los mensuales.',true);return}
+  const fija=o=>({...o,destinatarios:lst(o.destinatarios).join(', ')});
   const btn=$('[data-act="corGuardar"]');if(btn)btn.disabled=true;
   try{
-    const r=await apiPost({action:'correos_guardar',config:{destinatarios:dest.join(', '),diario:c.diario,mensual:c.mensual}});
+    const r=await apiPost({action:'correos_guardar',config:{destinatarios:dest.join(', '),diario:fija(c.diario),semanal:fija(c.semanal),mensual:fija(c.mensual)}});
     CORREOS_CFG=r.config;correosEstado=r.estado;correosDirty=false;corDraft=null;
     try{if(r.config.destinatarios)localStorage.setItem(RESUMEN_MAIL_KEY,r.config.destinatarios.split(',')[0].trim())}catch(e){}
     toast('Configuración de correos guardada.');render();
@@ -8714,7 +8732,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261215163947';
+const MP_BUILD='20261215174809';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
