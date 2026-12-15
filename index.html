@@ -2817,6 +2817,9 @@ tr.cta-r.click:hover .cta-ed .ib{opacity:1;background:var(--panel-2)}
 .cor-para{margin-top:10px}.cor-para label{font-size:12.5px}
 .usd-f{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:6px}.usd-f>div{min-width:150px}.usd-f input{width:170px}
 .usd-l{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.usd-l .lnk{background:none;border:0;color:var(--dim);cursor:pointer;font-size:15px;padding:0 0 0 4px}
+.per-ci b .per-lado{display:inline-flex!important;width:auto!important;height:18px!important;line-height:18px;font-size:11px!important;padding:0 7px!important;margin-left:6px;vertical-align:1px;overflow:visible}.per-lado.prod{background:color-mix(in srgb,var(--st-fab,#F59E0B) 18%,transparent);color:var(--text)}.per-lado.com{background:color-mix(in srgb,var(--accent,#4A78FF) 18%,transparent);color:var(--text)}
+.seg-lado{display:flex;flex-wrap:wrap;gap:6px}.seg-lado label{cursor:pointer}.seg-lado input{position:absolute;opacity:0;pointer-events:none}.seg-lado span{display:inline-block;padding:7px 12px;border:1px solid var(--border);border-radius:9px;font-size:13.5px}
+.seg-lado input:checked+span{background:var(--accent,#4A78FF);border-color:var(--accent,#4A78FF);color:#fff}.seg-lado input:focus-visible+span{outline:2px solid var(--accent,#4A78FF);outline-offset:2px}
 </style>
 <meta name="apple-mobile-web-app-title" content="MerPro">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3787,7 +3790,7 @@ function comboInit(el,id,items,onPick,ini){
 }
 const puedeRecibir=p=>!!(p.esCobrador||p.esProveedor||p.esSocio);
 const selPersonas=(sel)=>`<option value="">Negocio / sin asignar</option>`+[...state.personas].filter(p=>puedeRecibir(p)||p.id===sel).sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'')).map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.nombre)}</option>`).join('');
-function selCuentas(receptorId,sel,metodo){const p=state.personas.find(x=>x.id===receptorId);const cs=(p&&Array.isArray(p.cuentas)?p.cuentas:[]).filter(c=>c.activa!==false||c.id===sel);const ops=cs.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.banco)}${c.alias?' · '+esc(c.alias):''}</option>`).join('');
+function selCuentas(receptorId,sel,metodo){const p=state.personas.find(x=>x.id===receptorId);const cs=(p&&Array.isArray(p.cuentas)?p.cuentas:[]).filter(c=>c.activa!==false||c.id===sel);const ops=cs.map(c=>`<option value="${c.id}" ${c.id===sel?'selected':''}>${esc(c.banco)}${c.alias?' · '+esc(c.alias):''}${LADO_TXT[c.destino]?' · de '+LADO_TXT[c.destino]:''}</option>`).join('');
   /* Transferencia o Depósito: no se puede elegir Efectivo; hay que elegir una cuenta cargada o "Sin cuenta" */
   if(metodoBanco(metodo)){const tiene=cs.some(c=>c.id===sel);return`<option value="" disabled ${tiene||sel===SIN_CTA?'':'selected'}>Elegí la cuenta…</option>`+ops+`<option value="${SIN_CTA}" ${sel===SIN_CTA?'selected':''}>Sin cuenta (no sé en cuál entró)</option>`}
   return`<option value="">Efectivo / sin cuenta</option>`+ops}
@@ -5896,14 +5899,24 @@ const sumK=(arr,k)=>arr.reduce((s,x)=>s+Number(x[k]||0),0);
    hasta que lo transfiere a Producción; esa transferencia no se vuelve a descontar. Lo que cobra Comercial (Joa) va a la cuenta Comercial. */
 const esRecaudadora=id=>{const e=typeof personaEfectivo==='function'?personaEfectivo():null;return !!e&&e.id===id};
 const esAjena=id=>{const q=state.personas.find(x=>x.id===id);return !!q&&!q.esSocio&&!q.esProveedor};
+/* Cada cuenta para recibir puede ser de Producción o de Comercial (c.destino 'prod'|'com'); vacío = según el titular.
+   Lo que entra a una cuenta marcada cuenta para ese lado (aunque el titular sea otro) y se toma como ya ingresado: no queda en la Recaudadora. */
+const LADO_TXT={prod:'Producción',com:'Comercial'};
+const ladoCuenta=(pid,bid,f)=>{if(!bid)return'';const p=state.personas.find(x=>x.id===pid),c=p&&Array.isArray(p.cuentas)?p.cuentas.find(c=>String(c.id)===String(bid)):null;if(!c||!LADO_TXT[c.destino])return'';if(c.destinoDesde&&f!==undefined&&String(f||'').slice(0,10)<c.destinoDesde)return'';return c.destino};
+function pagoLado(x){
+  const t=ladoCuenta(x.receptorId,x.bancoId,x.fecha||''),per=state.personas.find(q=>q.id===x.receptorId);
+  if(t==='prod'){const q=per&&per.esProveedor?per:state.personas.find(z=>z.esProveedor);if(q)return{id:q.id,dir:true,t}}
+  if(t==='com'){const q=per&&per.esSocio?per:state.personas.find(z=>z.esSocio);if(q)return{id:q.id,dir:true,t}}
+  if(!x.receptorId)return{id:null};
+  return esAjena(x.receptorId)?{id:x.receptorId,aj:true}:{id:x.receptorId,dir:true}}
 function saldoDe(id){
   const p=state.personas.find(x=>x.id===id)||{};
   const inicial=Number(p.saldoInicial||0);
   const prov=sumK(state.ventas.filter(v=>v.proveedorId===id),'montoProveedor');
   const gan=sumK(state.ventas.filter(v=>v.socioId===id),'montoGanancia');
-  const pagos=sumK(state.pagos.filter(x=>x.receptorId===id),'monto');
+  const pagos=sumK(state.pagos.filter(x=>pagoLado(x).id===id),'monto');
   /* Si es Producción: suma lo cobrado por personas ajenas y no vuelve a contar sus transferencias hacia Producción (ya estaban contadas al cobrar) */
-  const ajenos=p.esProveedor?sumK(state.pagos.filter(x=>x.receptorId&&x.receptorId!==id&&esAjena(x.receptorId)),'monto'):0;
+  const ajenos=p.esProveedor?sumK(state.pagos.filter(x=>pagoLado(x).aj),'monto'):0;
   const eRec=sumK(state.egresos.filter(e=>e.personaId===id&&!(p.esProveedor&&e.origenId&&esAjena(e.origenId))),'monto');
   const eOri=sumK(state.egresos.filter(e=>e.origenId===id),'monto');
   return{inicial,prov,gan,pagos,ajenos,eRec,eOri,corresponde:prov+gan,saldo:inicial+prov+gan-(pagos+ajenos+eRec-eOri)};
@@ -5941,12 +5954,12 @@ function cuentaPanel(id){
   $$('#layer .drawer-back').forEach(x=>x.remove());
   const d=saldoDe(id),e=estadoSaldo(p,d.saldo);
   const mv=[];
-  const porAj={};if(p.esProveedor)state.pagos.filter(x=>x.receptorId&&x.receptorId!==id&&esAjena(x.receptorId)).forEach(x=>{porAj[x.receptorId]=(porAj[x.receptorId]||0)+Number(x.monto||0)});
+  const porAj={};if(p.esProveedor)state.pagos.filter(x=>pagoLado(x).aj).forEach(x=>{porAj[x.receptorId]=(porAj[x.receptorId]||0)+Number(x.monto||0)});
   const det=Object.entries(porAj).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(personaNom(k))+' <b>'+money(v)+'</b>').join(', ');
   state.ventas.filter(v=>v.proveedorId===id&&Number(v.montoProveedor)).forEach(v=>mv.push({f:v.fecha,t:'Venta · Producción',s:nombreCli(v.clienteId)+' · '+itemsTxt(v),m:+Number(v.montoProveedor)}));
   state.ventas.filter(v=>v.socioId===id&&Number(v.montoGanancia)).forEach(v=>mv.push({f:v.fecha,t:'Venta · Ganancia',s:nombreCli(v.clienteId)+' · '+itemsTxt(v),m:+Number(v.montoGanancia)}));
-  state.pagos.filter(x=>x.receptorId===id).forEach(x=>mv.push({f:x.fecha,t:'Cobro de '+(personaNom(x.receptorId)||p.nombre),s:nombreCli(x.clienteId)+' · '+(x.tipo||'Pago'),m:-Number(x.monto||0)}));
-  if(p.esProveedor)state.pagos.filter(x=>x.receptorId&&x.receptorId!==id&&esAjena(x.receptorId)).forEach(x=>mv.push({f:x.fecha,t:'Cobro de '+personaNom(x.receptorId),s:nombreCli(x.clienteId)+' · '+(x.tipo||'Pago'),m:-Number(x.monto||0)}));
+  state.pagos.filter(x=>pagoLado(x).id===id).forEach(x=>mv.push({f:x.fecha,t:'Cobro de '+(personaNom(x.receptorId)||p.nombre)+(x.receptorId!==id?' · cuenta de '+LADO_TXT[ladoCuenta(x.receptorId,x.bancoId,x.fecha||'')]:''),s:nombreCli(x.clienteId)+' · '+(x.tipo||'Pago'),m:-Number(x.monto||0)}));
+  if(p.esProveedor)state.pagos.filter(x=>pagoLado(x).aj).forEach(x=>mv.push({f:x.fecha,t:'Cobro de '+personaNom(x.receptorId),s:nombreCli(x.clienteId)+' · '+(x.tipo||'Pago'),m:-Number(x.monto||0)}));
   state.egresos.filter(x=>x.personaId===id&&!(p.esProveedor&&x.origenId&&esAjena(x.origenId))).forEach(x=>mv.push({f:x.fecha,t:'Transferencia recibida',s:CONC_TXT(x.concepto)+(x.origenId?' · de '+personaNom(x.origenId):''),m:-Number(x.monto||0)}));
   state.egresos.filter(x=>x.origenId===id).forEach(x=>mv.push({f:x.fecha,t:'Transferencia enviada',s:CONC_TXT(x.concepto)+(x.personaId?' · a '+personaNom(x.personaId):''),m:+Number(x.monto||0)}));
   mv.sort((a,b)=>(b.f||'').localeCompare(a.f||''));
@@ -6319,7 +6332,7 @@ function datosSemanaApp(lun){
   const r={lun,dom,ing:{},ingSem:0,ingMes:0,unid:0,unidMes:0,top:{},alter:[],alterU:0,alterUMes:0,atras:[],deuda:{sinFab:[0,0],fabSinEmb:[0,0],embSinEnt:[0,0]}};
   const esSoc=k=>{const p=state.personas.find(x=>x.id===k);return !!(p&&p.esSocio)};
   state.pagos.forEach(p=>{const f=String(p.fecha||'').slice(0,10),m=Number(p.monto||0);if(f>=mes0&&f<=fin)r.ingMes+=m;if(f<lun||f>dom)return;
-    const g=!p.receptorId?'Sin asignar':esSoc(p.receptorId)?'Comercial':'Producción',per=state.personas.find(x=>x.id===p.receptorId),n=per?per.nombre:'Sin asignar';
+    const lc=ladoCuenta(p.receptorId,p.bancoId,p.fecha||''),g=lc?LADO_TXT[lc]:!p.receptorId?'Sin asignar':esSoc(p.receptorId)?'Comercial':'Producción',per=state.personas.find(x=>x.id===p.receptorId),n=per?per.nombre:'Sin asignar';
     r.ing[g]=r.ing[g]||{};r.ing[g][n]=(r.ing[g][n]||0)+m;r.ingSem+=m});
   state.ventas.forEach(v=>{if(esCancelada(v))return;const f=String(v.fecha||'').slice(0,10);
     (v.items||[]).forEach(i=>{const p=PRO[i.productoId];if(p&&p.esAccesorio)return;const q=nI(i);if(f>=mes0&&f<=fin)r.unidMes+=q;if(f>=lun&&f<=dom){r.unid+=q;const n=p?p.nombre:'Producto';r.top[n]=(r.top[n]||0)+q}});
@@ -6375,7 +6388,7 @@ Object.assign(A,{usdGuardar:()=>{if(!W())return;const m=($('#usdMes')||{}).value
   const o=usdMeses();o[m]=v;usdGuardarMeses(o,`Dólar de ${mesLbl(m)}: ${money(v)}`);toast(`Dólar de ${mesLbl(m)} guardado: ${money(v)}.`)},
  usdBorrar:d=>{if(!W())return;const o=usdMeses();delete o[d.k];usdGuardarMeses(o,`Dólar de ${mesLbl(d.k)}: quitado`)},
  repIr:d=>repIr(d),repSem:d=>{const n=Number(d.d);ui.repSem=n?sumDias(ui.repSem||sumDias(lunesDe(hoy()),-7),n):sumDias(lunesDe(hoy()),-7);render()},
-  repMail:async()=>{if(cola.length){notificar({tipo:'aviso',msg:'Hay cambios sin sincronizar. Esperá unos segundos.'});return}const pr=mostrarProgreso('Enviando el reporte semanal…');try{const r=await apiPost({action:'resumen',tipo:'semanal'});pr.terminar(r.ocupado?'aviso':'exito',r.ocupado?'El servidor está ocupado. Probá de nuevo.':`Reporte semanal enviado a ${r.destino}.`)}catch(e){pr.terminar('error','No se pudo enviar. Si es la primera vez, pegá el Apps Script nuevo y publicalo.',{detalle:e.message})}}});
+  repMail:async()=>{if(cola.length){notificar({tipo:'aviso',msg:'Hay cambios sin sincronizar. Esperá unos segundos.'});return}const pr=mostrarProgreso('Enviando el reporte semanal…');try{const r=await apiPost({action:'resumen',tipo:'semanal',desde:ui.repSem||sumDias(lunesDe(hoy()),-7)});pr.terminar(r.ocupado?'aviso':'exito',r.ocupado?'El servidor está ocupado. Probá de nuevo.':`Reporte semanal enviado a ${r.destino}.`)}catch(e){pr.terminar('error','No se pudo enviar. Si es la primera vez, pegá el Apps Script nuevo y publicalo.',{detalle:e.message})}}});
 function formEntrada(prodId){
   const el=modal({titulo:'Registrar entrada de stock',sub:'Mercadería que ingresó: se suma al stock físico del producto.',ancho:520,body:`<div class="fgrid">
     <div class="full"><label>Producto</label><select data-f="prod"><option value="">Elegir producto…</option>${[...state.productos].sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'')).map(p=>`<option value="${p.id}" ${p.id===prodId?'selected':''}>${esc(p.nombre)} · stock ${p.stock}</option>`).join('')}</select></div>
@@ -6405,12 +6418,13 @@ const cuentaCorta=n=>{const m=String(n||'').match(/^(.*?)\s*\((.*)\)\s*$/);const
 function libroCuentas(){
   const out=[{id:LIBRO_EFECTIVO,nombre:'Efectivo',saldo:true,grupo:'Efectivo',persona:''}];
   out.push({id:LIBRO_SINCTA,nombre:'Sin cuenta asignada',saldo:true,grupo:'Sin cuenta',persona:'',sinCta:true});
-  state.personas.forEach(p=>(Array.isArray(p.cuentas)?p.cuentas:[]).forEach(c=>out.push({id:String(c.id),nombre:`${c.banco||'Cuenta'}${c.alias?' · '+c.alias:''} (${etiquetaCuentaLibro(p)})`,saldo:etiquetaCuentaLibro(p)==='Cuenta Producción',grupo:etiquetaCuentaLibro(p),persona:p.nombre||''})));
+  state.personas.forEach(p=>(Array.isArray(p.cuentas)?p.cuentas:[]).forEach(c=>{const g=grupoCuenta(p,c);out.push({id:String(c.id),nombre:`${c.banco||'Cuenta'}${c.alias?' · '+c.alias:''} (${g})`,saldo:g==='Cuenta Producción',grupo:g,persona:p.nombre||''})}));
   return out;
 }
 /* Igual que la app anterior: se considera "Cuenta Producción" a quien está marcado como Producción o es de la familia Erba (Matías, Lucas…) */
 const etiquetaCuentaLibro=p=>{const n=norm(p.nombre||'');if(p.esProveedor||n.includes('matias')||n.includes('erba'))return'Cuenta Producción';if(p.esSocio||n.includes('joaquin')||n.includes('audero'))return'Cuenta Comercial';if(n.includes('emiliano')||n.includes('dutto'))return'Cuenta Recaudadora';return tituloCuenta(p)};
-const esPagoProd=p=>{const per=state.personas.find(x=>x.id===p.receptorId);return!!per&&etiquetaCuentaLibro(per)==='Cuenta Producción'};
+const grupoCuenta=(p,c)=>c&&c.destino==='prod'?'Cuenta Producción':c&&c.destino==='com'?'Cuenta Comercial':etiquetaCuentaLibro(p);
+const esPagoProd=p=>{const per=state.personas.find(x=>x.id===p.receptorId);if(!per)return false;const c=p.bancoId&&Array.isArray(per.cuentas)?per.cuentas.find(x=>String(x.id)===String(p.bancoId)):null;return grupoCuenta(per,c&&c.destinoDesde&&String(p.fecha||'').slice(0,10)<c.destinoDesde?null:c)==='Cuenta Producción'};
 const retirosEf=()=>state.egresos.filter(e=>e.concepto==='Retiro de efectivo');
 function libroDatos(){
   const cuentas=libroCuentas(),ok=new Set(cuentas.map(c=>c.id));
@@ -6630,13 +6644,14 @@ async function quitarInsComp(id){
 Object.assign(A,{anexarInsComp:d=>anexarInsComp(d.id),quitarInsComp:d=>quitarInsComp(d.id)});
 /* ===== Sistema: correos automáticos + registro de actividad (igual que la app anterior) ===== */
 const REPORTE_INFO={
-  mensual:{txt:'Todo junto: resumen, productos vendidos, cobrado por cuenta, gastos, Alter, producción, deudas, stock, límites, envíos y clientes. Adjunta un Excel con una pestaña por sección.',rango:true,nombre:'Resumen mensual',op:'0 · Resumen mensual (todo junto)'},
-  '24h':{txt:'Ventas y pagos cargados en las últimas 24 horas.',rango:false,nombre:'Resumen de 24 horas',op:'1 · Últimas 24 horas'},
-  envios:{txt:'Ventas entregadas en el rango elegido (por fecha de entrega), con los bultos. Adjunta el detalle en CSV.',rango:true,nombre:'Envíos',op:'2 · Envíos (entregados)'},
-  ventas:{txt:'Ventas del rango elegido, separadas en pagadas completas y señadas / con saldo. Adjunta el detalle en CSV.',rango:true,nombre:'Ventas',op:'3 · Ventas (pagadas y señadas)'},
-  pagos:{txt:'Pagos ingresados en el rango elegido, divididos por cuenta. Adjunta el detalle en CSV.',rango:true,nombre:'Pagos por cuenta',op:'4 · Pagos por cuenta'},
-  cierre:{txt:'Totales del rango (vendido, cobrado, por cobrar, entregas y gastos) comparados con el período anterior.',rango:true,nombre:'Cierre del período',op:'5 · Cierre del período'},
-  deudas:{txt:'Clientes con saldo pendiente hoy. No usa rango de fechas.',rango:false,nombre:'Deudas',op:'6 · Deudas (saldo por cobrar)'}
+  '24h':{txt:'Ventas y pagos cargados en las últimas 24 horas.',rango:false,nombre:'Resumen de 24 horas',op:'Diario · últimas 24 horas',g:1},
+  semanal:{txt:'La semana elegida, de lunes a domingo: ingresos por cuenta, señadas, fabricadas, pedidos a Alter, atrasados, por cobrar y límites.',rango:false,semana:true,nombre:'Reporte semanal',op:'Semanal · elegir la semana',g:1},
+  mensual:{txt:'Todo junto: resumen, productos vendidos, cobrado por cuenta, gastos, Alter, producción, deudas, stock, límites, envíos y clientes. Adjunta un Excel con una pestaña por sección.',rango:true,nombre:'Resumen mensual',op:'Mensual · todo junto',g:1},
+  envios:{txt:'Ventas entregadas en el rango elegido (por fecha de entrega), con los bultos. Adjunta el detalle en CSV.',rango:true,nombre:'Envíos',op:'Envíos (entregados)'},
+  ventas:{txt:'Ventas del rango elegido, separadas en pagadas completas y señadas / con saldo. Adjunta el detalle en CSV.',rango:true,nombre:'Ventas',op:'Ventas (pagadas y señadas)'},
+  pagos:{txt:'Pagos ingresados en el rango elegido, divididos por cuenta. Adjunta el detalle en CSV.',rango:true,nombre:'Pagos por cuenta',op:'Pagos por cuenta'},
+  cierre:{txt:'Totales del rango (vendido, cobrado, por cobrar, entregas y gastos) comparados con el período anterior.',rango:true,nombre:'Cierre del período',op:'Cierre del período'},
+  deudas:{txt:'Clientes con saldo pendiente hoy. No usa rango de fechas.',rango:false,nombre:'Deudas',op:'Deudas (saldo por cobrar)'}
 };
 const RESUMEN_MAIL_KEY='merpro_resumen_mail';
 /* Dólar del mes: Ajustes · usd_mensual = {"AAAA-MM": valor} */
@@ -6712,13 +6727,14 @@ function corEnviar(){
   const mail=g||((CORREOS_CFG&&CORREOS_CFG.destinatarios)?CORREOS_CFG.destinatarios.split(',')[0].trim():'');
   const hoyD=new Date(),ini=new Date(hoyD.getFullYear(),hoyD.getMonth()-1,1),fin=new Date(hoyD.getFullYear(),hoyD.getMonth(),0);
   const el=modal({titulo:'Enviar reporte por correo',ancho:460,body:`<p id="rsDesc" class="dim" style="margin:0 0 12px;font-size:13px"></p>
-   <label>Reporte</label><select id="rsTipo">${Object.keys(REPORTE_INFO).map(k=>`<option value="${k}">${REPORTE_INFO[k].op}</option>`).join('')}</select>
+   <label>Reporte</label><select id="rsTipo"><optgroup label="Los automáticos">${Object.keys(REPORTE_INFO).filter(k=>REPORTE_INFO[k].g).map(k=>`<option value="${k}" ${k==='mensual'?'selected':''}>${REPORTE_INFO[k].op}</option>`).join('')}</optgroup><optgroup label="Otros reportes">${Object.keys(REPORTE_INFO).filter(k=>!REPORTE_INFO[k].g).map(k=>`<option value="${k}">${REPORTE_INFO[k].op}</option>`).join('')}</optgroup></select>
+   <div id="rsSemana" style="margin-top:10px"><label>Semana</label><select id="rsLunes">${(()=>{const L0=lunesDe(hoy()),o=[];for(let k=0;k<12;k++){const l=sumDias(L0,-7*k),dm=sumDias(l,6),f2=x=>x.slice(8,10)+'/'+x.slice(5,7);o.push(`<option value="${l}" ${k===1?'selected':''}>Del ${f2(l)} al ${f2(dm)}${k===0?' · en curso':k===1?' · la pasada':''}</option>`)}return o.join('')})()}</select></div>
    <div id="rsRango" style="margin-top:10px"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Desde</label><input type="date" id="rsDesde" value="${ini.toLocaleDateString('en-CA')}"></div><div><label>Hasta</label><input type="date" id="rsHasta" value="${fin.toLocaleDateString('en-CA')}"></div></div>
    <div style="display:flex;gap:8px;margin-top:8px"><button class="btn sm" id="rsPas">Mes pasado</button><button class="btn sm" id="rsAct">Este mes</button></div></div>
    <label style="margin-top:10px;display:block">Enviar a</label><input type="email" id="rsMail" placeholder="correo@ejemplo.com" value="${esc(mail)}" autocomplete="off">
    <div id="rsMsg" style="font-size:13px;color:var(--bad);min-height:18px;margin:8px 0"></div>`,
    foot:`<button class="btn" data-cerrar>Cancelar</button><button class="btn primary" id="rsEnviar">Enviar ahora</button>`});
-  const tp=$('#rsTipo',el),upd=()=>{const i=REPORTE_INFO[tp.value];$('#rsDesc',el).textContent=i.txt;$('#rsRango',el).style.display=i.rango?'':'none';$('#rsMsg',el).textContent=''};
+  const tp=$('#rsTipo',el),upd=()=>{const i=REPORTE_INFO[tp.value];$('#rsDesc',el).textContent=i.txt;$('#rsRango',el).style.display=i.rango?'':'none';$('#rsSemana',el).style.display=i.semana?'':'none';$('#rsMsg',el).textContent=''};
   tp.addEventListener('change',upd);upd();
   const ymd=d=>d.toLocaleDateString('en-CA');
   $('#rsPas',el).onclick=()=>{$('#rsDesde',el).value=ymd(ini);$('#rsHasta',el).value=ymd(fin)};
@@ -6731,7 +6747,7 @@ function corEnviar(){
     try{localStorage.setItem(RESUMEN_MAIL_KEY,m)}catch(e){}
     el.remove();const pr=mostrarProgreso(`Armando y enviando: ${info.nombre}…`);
     try{
-      const p={action:'resumen',tipo,destino:m};if(info.rango){p.desde=d;p.hasta=h}
+      const p={action:'resumen',tipo,destino:m};if(info.rango){p.desde=d;p.hasta=h}if(info.semana)p.desde=$('#rsLunes',el).value;
       const r=await apiPost(p);
       if(r.ocupado)pr.terminar('aviso','El servidor está ocupado. Probá de nuevo en unos segundos.');
       else if(tipo==='24h'&&r.sinNovedades)pr.terminar('info','No hubo ventas ni pagos nuevos en las últimas 24 horas.');
@@ -6788,12 +6804,12 @@ function personaCard(p){
     <div class="per-acc">${ed?`<button class="btn sm" data-act="perEditar" data-id="${p.id}">Editar</button>`:''}</div></div>
     ${fijo?`<div class="per-sw per-fijo"><span class="per-lock" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><span><b>Siempre puede recibir dinero</b><small>Fijo por ser ${esc(rol)}</small></span></div>`:`<label class="per-sw ${ed?'':'dis'}"><input type="checkbox" data-per="recibe" data-id="${p.id}" ${recibe?'checked':''} ${ed?'':'disabled'}><i></i><span><b>Puede recibir dinero</b><small>Aparece al elegir “Quién la recibió” en un pago</small></span></label>`}
     ${recibe||fijo?limiteCard(p,ed):''}
-    <div class="per-cs"><div class="per-ct">Cuentas para recibir</div>${cs.length?cs.map(c=>`<div class="per-c ${c.activa===false?'off':''}"><label class="per-sw mini ${ed?'':'dis'}"><input type="checkbox" data-per="cuenta" data-id="${p.id}" data-cid="${c.id}" ${c.activa===false?'':'checked'} ${ed?'':'disabled'}><i></i></label><div class="per-ci"><b>${esc(c.banco)}</b><span>${esc(c.alias||'Sin alias / CBU')}</span></div>${ed?`<button class="btn sm ghost" data-act="perCuentaEd" data-id="${p.id}" data-cid="${c.id}">Editar</button><button class="btn sm ghost" data-act="perCuentaDel" data-id="${p.id}" data-cid="${c.id}" style="color:var(--bad)">Quitar</button>`:''}</div>`).join(''):'<div class="dim" style="font-size:13px">Sin cuentas: los pagos se registran como efectivo.</div>'}
+    <div class="per-cs"><div class="per-ct">Cuentas para recibir</div>${cs.length?cs.map(c=>`<div class="per-c ${c.activa===false?'off':''}"><label class="per-sw mini ${ed?'':'dis'}"><input type="checkbox" data-per="cuenta" data-id="${p.id}" data-cid="${c.id}" ${c.activa===false?'':'checked'} ${ed?'':'disabled'}><i></i></label><div class="per-ci"><b>${esc(c.banco)}${LADO_TXT[c.destino]?` <span class="pill per-lado ${c.destino}">${LADO_TXT[c.destino]}</span>`:''}</b><span>${esc(c.alias||'Sin alias / CBU')}</span></div>${ed?`<button class="btn sm ghost" data-act="perCuentaEd" data-id="${p.id}" data-cid="${c.id}">Editar</button><button class="btn sm ghost" data-act="perCuentaDel" data-id="${p.id}" data-cid="${c.id}" style="color:var(--bad)">Quitar</button>`:''}</div>`).join(''):'<div class="dim" style="font-size:13px">Sin cuentas: los pagos se registran como efectivo.</div>'}
     ${ed?`<button class="btn sm" data-act="perCuentaNueva" data-id="${p.id}" style="margin-top:8px">${ICO.plus}Agregar cuenta</button>`:''}</div></div>`;
 }
 VIEWS.personas=()=>{
   const ps=[...state.personas].sort((a,b)=>((b.esProveedor?2:b.esSocio?1:0)-(a.esProveedor?2:a.esSocio?1:0))||(puedeRecibir(b)-puedeRecibir(a))||(a.nombre||'').localeCompare(b.nombre||''));
-  return head('Configuración','Personas y cuentas','Quién puede recibir dinero y con qué cuentas. Lo que cobra una persona que no es Comercial baja lo que falta ingresar a Producción; lo que cobra Comercial va a la cuenta Comercial; y lo que cobra la Cuenta Recaudadora además queda en esa cuenta hasta que se transfiere a Producción.',W()?btnNuevo('perNueva','Nueva persona'):'')
+  return head('Configuración','Personas y cuentas','Quién puede recibir dinero y con qué cuentas. Lo que cobra una persona que no es Comercial baja lo que falta ingresar a Producción; lo que cobra Comercial va a la cuenta Comercial; y lo que cobra la Cuenta Recaudadora además queda en esa cuenta hasta que se transfiere a Producción. Una cuenta marcada de Producción o de Comercial cuenta siempre para ese lado, sea de quien sea.',W()?btnNuevo('perNueva','Nueva persona'):'')
     +`<div class="per-grid">${ps.map(personaCard).join('')||vacio('Sin personas','Agregá la primera con “Nueva persona”.')}</div>`;
 };
 function formPersonaNueva(id){
@@ -6819,10 +6835,21 @@ function formCuentaPersona(pid,cid){
   const c=cid?p.cuentas.find(x=>x.id===cid):null;
   const el=modal({titulo:(c?'Editar cuenta':'Nueva cuenta')+' · '+esc(p.nombre),ancho:480,body:`<div class="fgrid">
     ${fld('Banco o billetera',inp('banco',c?c.banco:'','Ej: Mercado Pago'),'full')}
-    ${fld('Alias o CBU',inp('alias',c?c.alias:'','Opcional'),'full')}</div>`,foot:footBtns()});
+    ${fld('Alias o CBU',inp('alias',c?c.alias:'','Opcional'),'full')}
+    ${fld('Esta cuenta es para',`<div class="seg-lado" role="radiogroup">${[['',`Según el titular (${esc(etiquetaCuentaLibro(p).replace('Cuenta ',''))})`],['prod','Producción'],['com','Comercial']].map(([k,t])=>`<label><input type="radio" name="ctaLado" value="${k}" ${(c&&c.destino||'')===k?'checked':''}><span>${t}</span></label>`).join('')}</div><p class="dim" id="ctaLadoAv" style="font-size:12.5px;margin:6px 0 0"></p><label class="chk" id="ctaLadoAnt" style="margin-top:6px;font-size:13px" hidden><input type="checkbox" id="ctaLadoAntC" ${c&&c.destino&&!c.destinoDesde?'checked':''}> <span></span></label>`,'full')}</div>`,foot:footBtns()});
+  const usos=c?state.pagos.filter(x=>x.receptorId===p.id&&String(x.bancoId)===String(c.id)):[],totU=usos.reduce((q,x)=>q+Number(x.monto||0),0);
+  const av=()=>{const k=(el.querySelector('[name=ctaLado]:checked')||{}).value||'',cambia=c&&(c.destino||'')!==k;
+    const desde=c&&c.destino===k&&c.destinoDesde?c.destinoDesde:hoy();
+    $('#ctaLadoAv',el).innerHTML=k?`Lo que entre a esta cuenta cuenta para <b>${LADO_TXT[k]}</b> en Reparto, en Bancos y caja y en los reportes${esAjena(p.id)?', y se toma como ya ingresado (no queda en la cuenta de '+esc(p.nombre)+')':''}. El límite de ingresos sigue siendo de ${esc(p.nombre)}.`:`Cuenta para el lado de ${esc(p.nombre)}, como hasta ahora.`;
+    const ant=usos.filter(x=>String(x.fecha||'').slice(0,10)<desde),tA=ant.reduce((q,x)=>q+Number(x.monto||0),0),bx=$('#ctaLadoAnt',el);
+    bx.hidden=!k||!ant.length;bx.querySelector('span').innerHTML=`Aplicarlo también a los ${ant.length} pago${ant.length===1?'':'s'} anteriores al ${fmtF(desde)} (${money(tA)}). Si no, cuenta desde ese día.${esAjena(p.id)?' Ojo: si esa plata ya se transfirió, la transferencia queda en su cuenta.':''}`};
+  el.querySelectorAll('[name=ctaLado]').forEach(r=>r.onchange=av);av();
   $('[data-guardar]',el).onclick=()=>{
     const b=val(el,'banco').trim();if(!b){err(el,'Poné el banco o la billetera.');return}
-    if(c){c.banco=b;c.alias=val(el,'alias').trim()}else p.cuentas.push({id:uid(),banco:b,alias:val(el,'alias').trim(),activa:true});
+    const lado=(el.querySelector('[name=ctaLado]:checked')||{}).value||'';
+    const todo=$('#ctaLadoAntC',el).checked,desdeN=c&&c.destino===lado&&c.destinoDesde?c.destinoDesde:hoy();
+    if(c){c.banco=b;c.alias=val(el,'alias').trim();if(lado){c.destino=lado;if(todo)delete c.destinoDesde;else c.destinoDesde=desdeN}else{delete c.destino;delete c.destinoDesde}}
+    else p.cuentas.push({id:uid(),banco:b,alias:val(el,'alias').trim(),activa:true,...(lado?{destino:lado,destinoDesde:hoy()}:{})});
     guardarPersona(p,false);el.remove();render();toast('Cuenta guardada');
   };
 }
@@ -8732,7 +8759,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261215174809';
+const MP_BUILD='20261215181012';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
