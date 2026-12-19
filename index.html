@@ -3184,8 +3184,26 @@ const esAccI=i=>{const p=PRO[i&&i.productoId];return !!(p&&p.esAccesorio)};
 function tomadoI(v,i){const c=cnt(v,i);if(!stockAlFab())return c.ent;return esAccI(i)?Math.min(nI(i),Math.max(c.ent,Number(i.lis)||0)):c.fab}
 const accFalta=v=>stockAlFab()?(v.items||[]).filter(i=>esAccI(i)&&tomadoI(v,i)<nI(i)):[];
 /* aplica al stock lo que cambió en una venta al correr fn (fabricado, vuelta atrás, accesorio listo…). Devuelve los productos que quedaron en negativo */
+/* ===== Historial de pasos de cada venta (v.hist) =====
+   Cada cambio de la unidad principal queda guardado: {t, k:'fab'|'emb'|'ent', n:+q|-q, o:'fecha de origen' (en las vueltas atrás)}
+   y cada cambio de etapa: {t, de, a}. Sirve para contar fabricadas netas por semana y para sumar los días de cada etapa por tramos. */
+const histDe=v=>{let h=v&&v.hist;if(typeof h==='string'){try{h=JSON.parse(h)}catch(e){h=[]}if(v)v.hist=h}return Array.isArray(h)?h:[]};
+function histOrigen(v,k){ /* fecha de la última marca que todavía no se volvió atrás (pila) */
+  const pila=[];histDe(v).forEach(x=>{if(x.k!==k)return;if(x.n>0)for(let i=0;i<x.n;i++)pila.push(fLoc(x.t));else for(let i=0;i<-x.n;i++)pila.pop()});
+  if(pila.length)return pila[pila.length-1];
+  const txt={fab:'Fabricado',emb:'Embalado',ent:'Entregado'}[k];let f='';
+  (state.log||[]).forEach(l=>{if(l.objetoId!==v.id||!l.detalle)return;if(l.detalle.includes('· '+txt+' ×')||(k==='fab'&&l.detalle.indexOf('Fabricado (de fábrica)')===0)){const d=fLoc(l.fecha);if(d>f)f=d}});
+  return f;
+}
+function histRegistrar(v,c0,e0){
+  const m=itemPrincipal(v);if(!m)return;const c1=cnt(v,m),e1=etapa(v),t=new Date().toISOString(),H=histDe(v).slice();
+  ['fab','emb','ent'].forEach(k=>{const dn=(c1[k]||0)-(c0[k]||0);if(!dn)return;const ev={t,k,n:dn};if(dn<0)ev.o=histOrigen({...v,hist:H},k)||hoy();H.push(ev)});
+  if(e1!==e0)H.push({t,de:e0,a:e1});
+  if(H.length!==histDe(v).length)v.hist=H;
+}
 function conStock(v,fn,motivo){
-  const antes=(v.items||[]).map(i=>tomadoI(v,i)),fab0=(v.items||[]).map(i=>cnt(v,i).fab);fn();const neg=[];
+  const m0=itemPrincipal(v),c0=m0?{...cnt(v,m0)}:{},e0=etapa(v);
+  const antes=(v.items||[]).map(i=>tomadoI(v,i)),fab0=(v.items||[]).map(i=>cnt(v,i).fab);fn();histRegistrar(v,c0,e0);const neg=[];
   (v.items||[]).forEach((i,k)=>{const d=cnt(v,i).fab-(fab0[k]||0);if(d)insumosProdDe(PRO[i.productoId]).forEach(r=>ajustarInsumoProd(r.insumo,-d*(Number(r.cantidad)||1)))});
   (v.items||[]).forEach((i,k)=>{const d=tomadoI(v,i)-(antes[k]||0),p=PRO[i.productoId];if(!d||!p)return;
     const a=Number(p.stock||0);p.stock=a-d;persist('Productos','update',p.id,p);
@@ -3526,16 +3544,31 @@ function etapaFechas(v){
     fb.forEach(f=>(f.asignaciones||[]).forEach(a=>{if(a.ventaId)pon(a.ventaId,'fabricar',fLoc(f.fecha||a.fecha))}))}
   const o=_EF[v.id]||{};return{pedido:v.fecha||'',fabricar:o.fabricar||'',embalar:o.embalar||'',enviar:v.fechaEntrega||o.enviar||''};
 }
+/* Días hábiles en cada etapa sumando tramos: si un producto vuelve atrás, al regresar sigue sumando lo que tenía. */
+function tramosVenta(v){
+  const H=histDe(v).filter(x=>x.a);if(!H.length)return null;
+  const f=etapaFechas(v),i0=fLoc(H[0].t),acc={fabricar:0,embalar:0,enviar:0},vis=new Set();
+  let st='fabricar',desde=f.pedido||'';
+  [['fabricar','embalar',f.fabricar],['embalar','enviar',f.embalar],['enviar','entregada',f.enviar]].forEach(([de,a,dd])=>{if(st===de&&dd&&dd<i0){if(desde&&acc[de]!==undefined){acc[de]+=diasHab(desde,dd);vis.add(de)}st=a;desde=dd}});
+  if(st!==H[0].de)desde='';            /* hay un tramo sin fechas: no se inventa */
+  H.forEach(x=>{const dd=fLoc(x.t);if(desde&&acc[st]!==undefined){acc[st]+=diasHab(desde,dd);vis.add(st)}st=x.a;desde=dd});
+  if(acc[st]!==undefined&&desde){acc[st]+=diasHab(desde,hoy());vis.add(st)}
+  return{acc,vis,cur:st};
+}
 function tiemposVenta(v){
   const e=etapa(v);if(e==='cancelada')return null;
   const f=etapaFechas(v),hoyS=hoy(),cur=e==='entregada'?3:ETAPA_IDX[e],ini=[f.pedido,f.fabricar,f.embalar],segs=[];
+  const tr=tramosVenta(v);
+  if(tr){ET_ORD.forEach((k,i)=>{if(i>cur)return;segs.push({k,d:tr.vis.has(k)?tr.acc[k]:null,sigue:i===cur})});
+    const fin=e==='entregada'?f.enviar:hoyS,total=f.pedido&&fin?diasHab(f.pedido,fin):null;
+    return{segs,completo:segs.length===3&&segs.every(x=>x.d!==null),total:e==='entregada'&&!f.enviar?null:total,f,tramos:true}}
   ET_ORD.forEach((k,i)=>{if(i>cur)return;const a=ini[i],sigue=i===cur,b=sigue?hoyS:f[k];segs.push({k,d:a&&b&&b>=a?diasHab(a,b):null,sigue})});
   const fin=e==='entregada'?f.enviar:hoyS,total=f.pedido&&fin?diasHab(f.pedido,fin):null;
   return{segs,completo:segs.length===3&&segs.every(x=>x.d!==null),total:e==='entregada'&&!f.enviar?null:total,f};
 }
 function marcaEmbalado(v){
   if(esCancelada(v))return null;const t=totMain(v),n=t>1?uMain(v,'enviar'):(etapa(v)==='enviar'?1:0);if(n<=0)return null;
-  const f=etapaFechas(v),dd=f.embalar?diasHab(f.embalar,hoy()):null,txt=dd===null?'':` · ${dd===0?'hoy':dd+' d'}`,q=t>1?`${n} embalado${n>1?'s':''}`:'Embalado';
+  const f=etapaFechas(v),tr=tramosVenta(v),dd=tr&&tr.vis.has('enviar')?tr.acc.enviar:(f.embalar?diasHab(f.embalar,hoy()):null),txt=dd===null?'':` · ${dd===0?'hoy':dd+' d'}`,q=t>1?`${n} embalado${n>1?'s':''}`:'Embalado';
   return debeDe(v)>0?{c:'debe',h:`<span class="pill f-debe" title="${q}${dd===null?'':' hace '+dd+' días hábiles'} y todavía debe ${esc(money(debeDe(v)))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>${q} con deuda${txt}</span>`}
     :{c:'pago',h:`<span class="pill f-pago" title="Está pagado; ${t>1?n+' embalados esperan':'solo falta'} el envío"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg>Pagado · espera envío${txt}</span>`};
 }
@@ -4301,6 +4334,7 @@ function formInsumo(id){
     ${fld('Fecha',inp('fecha',o?o.fecha:hoy(),'','date'))}${fld('Proveedor',inp('proveedor',o?o.proveedor:''))}
     ${fld('Cantidad',inp('cantidad',o?o.cantidad:'','Opcional','number'))}${fld('Precio unitario',minp('pu',o?o.precioUnitario:0))}
     ${fld('Monto total',minp('monto',o?o.monto:0),'full')}
+    ${(()=>{const cs=libroCuentas().filter(c=>c.com);if(!cs.length)return'';let ult='';try{ult=localStorage.getItem('mp_ins_cta')||''}catch(e){}const sel=o?String(o.cuentaId||''):(cs.some(c=>c.id===ult)?ult:'');return fld('Pagado desde',`<select data-f="cuentaId"><option value="">Sin indicar</option>${cs.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.nombre.replace(/\s*\([^)]*\)\s*$/,'').replace(/\d{8,}/g,x=>'…'+x.slice(-4)))} · ${esc(c.persona)}</option>`).join('')}</select>`,'full')})()}
     ${fld('Notas',inp('notas',o?o.notas:'','Opcional'),'full')}
     ${fld('Comprobante (PDF o imagen, opcional)',`<input type="file" id="inCompFile" accept="application/pdf,image/*"><div class="cmp-info" id="inCompInfo"></div>`,'full')}
   </div>`,foot:footBtns(o?'<button class="btn danger" data-borrar>Eliminar</button>':'')});
@@ -4315,7 +4349,8 @@ function formInsumo(id){
     const nombre=val(el,'insumo');if(!nombre){err(el,'Poné qué insumo es.');return}
     const monto=numIn(mo);if(monto<=0&&!await confirmar('El monto es $0. ¿Guardar igual?'))return;
     const raw=c.value.trim(),cantidad=raw===''?'':Number(raw)||0;
-    const d={fecha:val(el,'fecha'),insumo:nombre,cantidad,precioUnitario:numIn(pu),monto,proveedor:val(el,'proveedor'),notas:val(el,'notas'),comprobante:comp};
+    const cta=$('[data-f="cuentaId"]',el);const d={fecha:val(el,'fecha'),insumo:nombre,cantidad,precioUnitario:numIn(pu),monto,proveedor:val(el,'proveedor'),notas:val(el,'notas'),comprobante:comp,...(cta?{cuentaId:cta.value}:{})};
+    if(cta&&cta.value)try{localStorage.setItem('mp_ins_cta',cta.value)}catch(e){}
     if(o){ajustarInsumo(o.insumo,-(Number(o.cantidad)||0));ajustarInsumo(nombre,Number(cantidad)||0);const i=state.insumos.findIndex(x=>x.id===id);const g={...o,...d};state.insumos[i]=g;persist('Insumos','update',id,g)}
     else{ajustarInsumo(nombre,Number(cantidad)||0);const g={...d,id:uid()};state.insumos.push(g);persist('Insumos','create',g.id,g)}
     guardarLocal();el.remove();render();toast('Compra guardada');
@@ -6329,8 +6364,16 @@ VIEWS.stockF=()=>{
 /* ===================== Reporte semanal ===================== */
 const sumDias=(f,n)=>{const d=new Date(f+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
 /* unidades marcadas Fabricado entre dos fechas: sale del registro (de a una, en lote, escáner o asignando listos de Fábrica) */
-function fabricadosEntre(d,h){const out={u:0,ids:new Set()};(state.log||[]).forEach(l=>{if(l.entidad&&l.entidad!=='Ventas')return;const f=String(l.fecha||'');const dia=f.length>10?new Date(f).toLocaleDateString('en-CA',{timeZone:'America/Argentina/Buenos_Aires'}):f.slice(0,10);if(dia<d||dia>h)return;
-  const t=String(l.detalle||'');let m=t.match(/· Fabricado ×(\d+)/)||t.match(/^Fabricado \(de fábrica\): (\d+)/);if(!m)return;out.u+=Number(m[1])||0;if(l.objetoId)out.ids.add(String(l.objetoId))});return out}
+function fabricadosEntre(d,h){
+  const out={u:0,ids:new Set()},ini={},neto={};
+  state.ventas.forEach(v=>{const H=histDe(v);if(!H.length)return;ini[v.id]=H[0].t;
+    H.forEach(x=>{if(x.k!=='fab')return;const dia=x.n>0?fLoc(x.t):(x.o||fLoc(x.t));if(dia<d||dia>h)return;out.u+=x.n;neto[v.id]=(neto[v.id]||0)+x.n})});
+  /* Antes del historial: el registro de actividad (solo lo anterior al primer paso guardado de cada venta) */
+  (state.log||[]).forEach(l=>{if(l.entidad&&l.entidad!=='Ventas')return;if(ini[l.objetoId]&&String(l.fecha||'')>=ini[l.objetoId])return;
+    const dia=fLoc(l.fecha);if(dia<d||dia>h)return;const t=String(l.detalle||'');const m=t.match(/· Fabricado ×(\d+)/)||t.match(/^Fabricado \(de fábrica\): (\d+)/);if(!m)return;
+    const q=Number(m[1])||0;out.u+=q;if(l.objetoId)neto[l.objetoId]=(neto[l.objetoId]||0)+q});
+  Object.keys(neto).forEach(id=>{if(neto[id]>0)out.ids.add(String(id))});
+  return out}
 function datosSemanaApp(lun){
   const dom=sumDias(lun,6),mes0=dom.slice(0,7)+'-01',H=hoy(),fin=dom<H?dom:H;
   const r={lun,dom,ing:{},ingSem:0,ingMes:0,unid:0,unidMes:0,top:{},alter:[],alterU:0,alterUMes:0,atras:[],deuda:{sinFab:[0,0],fabSinEmb:[0,0],embSinEnt:[0,0]}};
@@ -6422,11 +6465,11 @@ const cuentaCorta=n=>{const m=String(n||'').match(/^(.*?)\s*\((.*)\)\s*$/);const
 function libroCuentas(){
   const out=[{id:LIBRO_EFECTIVO,nombre:'Efectivo',saldo:true,grupo:'Efectivo',persona:''}];
   out.push({id:LIBRO_SINCTA,nombre:'Sin cuenta asignada',saldo:true,grupo:'Sin cuenta',persona:'',sinCta:true});
-  state.personas.forEach(p=>(Array.isArray(p.cuentas)?p.cuentas:[]).forEach(c=>{const g=grupoCuenta(p,c);out.push({id:String(c.id),nombre:`${c.banco||'Cuenta'}${c.alias?' · '+c.alias:''} (${g})`,saldo:g==='Cuenta Producción',grupo:g,persona:p.nombre||''})}));
+  state.personas.forEach(p=>(Array.isArray(p.cuentas)?p.cuentas:[]).forEach(c=>{const g=grupoCuenta(p,c);out.push({id:String(c.id),nombre:`${c.banco||'Cuenta'}${c.alias?' · '+c.alias:''} (${g})`,saldo:g==='Cuenta Producción'||g==='Cuenta Comercial',grupo:g,persona:p.nombre||'',com:g==='Cuenta Comercial'})}));
   return out;
 }
-/* Igual que la app anterior: se considera "Cuenta Producción" a quien está marcado como Producción o es de la familia Erba (Matías, Lucas…) */
-const etiquetaCuentaLibro=p=>{const n=norm(p.nombre||'');if(p.esProveedor||n.includes('matias')||n.includes('erba'))return'Cuenta Producción';if(p.esSocio||n.includes('joaquin')||n.includes('audero'))return'Cuenta Comercial';if(n.includes('emiliano')||n.includes('dutto'))return'Cuenta Recaudadora';return tituloCuenta(p)};
+/* Lado de una cuenta sin marca: lo decide el rol del titular. Producción si es Producción o cobra para repartir; Comercial si es socio; Recaudadora si es quien retira efectivo. */
+const etiquetaCuentaLibro=p=>p.esProveedor?'Cuenta Producción':p.esSocio?'Cuenta Comercial':esRecaudadora(p.id)?'Cuenta Recaudadora':'Cuenta Producción';
 const grupoCuenta=(p,c)=>c&&c.destino==='prod'?'Cuenta Producción':c&&c.destino==='com'?'Cuenta Comercial':etiquetaCuentaLibro(p);
 const esPagoProd=p=>{const per=state.personas.find(x=>x.id===p.receptorId);if(!per)return false;const c=p.bancoId&&Array.isArray(per.cuentas)?per.cuentas.find(x=>String(x.id)===String(p.bancoId)):null;return grupoCuenta(per,c&&c.destinoDesde&&String(p.fecha||'').slice(0,10)<c.destinoDesde?null:c)==='Cuenta Producción'};
 const retirosEf=()=>state.egresos.filter(e=>e.concepto==='Retiro de efectivo');
@@ -6437,7 +6480,10 @@ function libroDatos(){
 function libroResumen(L){
   const sal=new Map(state.libroSaldos.map(s=>[String(s.id),s])),ing={},gas={};
   const ok=(id,f)=>{const s=sal.get(id);return!(s&&s.fecha&&(f||'')<s.fecha)};
-  state.pagos.forEach(p=>{if(!esPagoProd(p))return;const id=L.cPago(p);if(ok(id,p.fecha))ing[id]=(ing[id]||0)+Number(p.monto||0)});
+  const esCom=new Set(L.cuentas.filter(c=>c.com).map(c=>c.id));
+  state.pagos.forEach(p=>{const id=L.cPago(p);if(!(esPagoProd(p)||(esCom.has(id)&&pagoGrupo(p)==='com')))return;if(ok(id,p.fecha))ing[id]=(ing[id]||0)+Number(p.monto||0)});
+  /* Cuentas de Comercial: las compras de insumos pagadas desde esa cuenta son sus gastos */
+  state.insumos.forEach(i=>{const id=String(i.cuentaId||'');if(!esCom.has(id)||!ok(id,i.fecha))return;gas[id]=(gas[id]||0)+Number(i.monto||0)});
   retirosEf().forEach(e=>{if(ok(LIBRO_EFECTIVO,e.fecha))ing[LIBRO_EFECTIVO]=(ing[LIBRO_EFECTIVO]||0)+Number(e.monto||0)});
   state.libroIngresos.forEach(m=>{const id=L.cMan(m);if(ok(id,m.fecha))ing[id]=(ing[id]||0)+Number(m.monto||0)});
   state.libroGastos.forEach(g=>{const id=L.cMan(g);if(ok(id,g.fecha))gas[id]=(gas[id]||0)+Number(g.monto||0)});
@@ -6447,12 +6493,13 @@ VIEWS.libro=()=>{
   const L=libroDatos(),{desde:d,hasta:h,cuenta:cf}=ui.lib,q=norm(ui.q.libro),tab=ui.f.libro||'ingresos',pw=puedeLibro();
   const en=f=>(!d||(f||'')>=d)&&(!h||(f||'')<=h);
   const ingresos=[
-    ...state.pagos.filter(p=>esPagoProd(p)&&en(p.fecha)&&(!cf||L.cPago(p)===cf)).map(p=>({k:'pago',id:p.id,fecha:p.fecha,monto:Number(p.monto||0),cuenta:L.cPago(p),p})),
+    ...state.pagos.filter(p=>(esPagoProd(p)||(cf&&L.cPago(p)===cf&&pagoGrupo(p)==='com'))&&en(p.fecha)&&(!cf||L.cPago(p)===cf)).map(p=>({k:'pago',id:p.id,fecha:p.fecha,monto:Number(p.monto||0),cuenta:L.cPago(p),p})),
     ...retirosEf().filter(e=>en(e.fecha)&&(!cf||cf===LIBRO_EFECTIVO)).map(e=>({k:'retiro',id:e.id,fecha:e.fecha,monto:Number(e.monto||0),cuenta:LIBRO_EFECTIVO,e})),
     ...state.libroIngresos.filter(m=>en(m.fecha)&&(!cf||L.cMan(m)===cf)).map(m=>({k:'manual',id:m.id,fecha:m.fecha,monto:Number(m.monto||0),cuenta:L.cMan(m),m}))];
-  const gastos=state.libroGastos.filter(g=>en(g.fecha)&&(!cf||L.cMan(g)===cf));
+  const gastos=[...state.libroGastos.filter(g=>en(g.fecha)&&(!cf||L.cMan(g)===cf)),
+    ...(cf&&(L.cuentas.find(c=>c.id===cf)||{}).com?state.insumos.filter(i=>String(i.cuentaId||'')===cf&&en(i.fecha)).map(i=>({id:i.id,fecha:i.fecha,proveedor:i.proveedor||'',tipo:'Insumo',descripcion:i.insumo+(i.cantidad?' ×'+i.cantidad:''),monto:Number(i.monto||0),cuentaId:cf,_ins:1})):[])];
   const totI=ingresos.reduce((s,x)=>s+x.monto,0),totG=gastos.reduce((s,g)=>s+Number(g.monto||0),0);
-  const todas=libroResumen(L).filter(c=>!c.sinCta||c.ing||c.gas),rc=todas.some(c=>c.saldo)?todas.filter(c=>c.saldo):todas,totC=rc.reduce((s,c)=>s+c.actual,0);
+  const todas=libroResumen(L).filter(c=>!c.sinCta||c.ing||c.gas),rc=todas.some(c=>c.saldo)?todas.filter(c=>c.saldo):todas,totC=rc.filter(c=>!c.com).reduce((s,c)=>s+c.actual,0),totCom=rc.filter(c=>c.com).reduce((s,c)=>s+c.actual,0);
   const cuando=(d||h)?'del período':'de todo el historial';
   const cliI=x=>x.k==='pago'?nombreCli(x.p.clienteId):(x.k==='manual'?x.m.cliente||'':'');
   const titular=x=>x.k==='manual'?'':(x.k==='retiro'?personaNom(x.e.origenId):(personaNom(x.p.receptorId)||'Negocio'));
@@ -6465,12 +6512,12 @@ VIEWS.libro=()=>{
   }else{
     const CG={fecha:{l:'Fecha',f:g=>g.fecha||''},prov:{l:'Proveedor',f:g=>norm(g.proveedor||'')},tipo:{l:'Tipo',f:g=>g.tipo||''},desc:{l:'Descripción',f:g=>g.descripcion||''},monto:{l:'Importe',f:g=>Number(g.monto||0)},cta:{l:'Forma de pago',f:g=>L.nom(L.cMan(g))}};
     let arr=gastos.filter(g=>!q||norm((g.proveedor||'')+' '+(g.descripcion||'')+' '+(g.notas||'')).includes(q));arr=ordenar('libG',arr,CG);const pg=pagina('libG',arr);expCsv('libro_gastos',[['Fecha',g=>g.fecha],['Proveedor',g=>g.proveedor||''],['Tipo',g=>g.tipo||''],['Descripción',g=>g.descripcion||''],['Importe',g=>Number(g.monto||0)],['Forma de pago',g=>L.nom(L.cMan(g))]],arr);
-    cuerpo=pg.items.length?`<table class="cards"><thead><tr>${['fecha','prov','tipo','desc','monto','cta'].map(k=>thS('libG',CG,k,k==='monto'?'r':'')).join('')}</tr></thead><tbody>${pg.items.map(g=>`<tr ${puedeGasto()?`class="click" data-act="editLibroG" data-id="${g.id}"`:''}><td data-l="Fecha" class="nw">${fmtF(g.fecha)}</td><td class="main"><b>${esc(g.proveedor||'—')}</b>${g.comprobante?`<span class="sub">${esc(g.comprobante)}</span>`:''}</td><td data-l="Tipo"><span class="pill">${esc(g.tipo||'—')}</span></td><td data-l="Descripción">${esc(g.descripcion||'')}${g.notas?`<span class="sub">${esc(g.notas)}</span>`:''}</td><td data-l="Importe" class="r num">${money(g.monto)}</td><td data-l="Forma de pago">${cuentaCorta(L.nom(L.cMan(g)))}</td></tr>`).join('')}</tbody></table>${pg.mas}`:vacio('No hay gastos en este período','Cargá el primero con el botón de arriba.');
+    cuerpo=pg.items.length?`<table class="cards"><thead><tr>${['fecha','prov','tipo','desc','monto','cta'].map(k=>thS('libG',CG,k,k==='monto'?'r':'')).join('')}</tr></thead><tbody>${pg.items.map(g=>`<tr ${puedeGasto()&&!g._ins?`class="click" data-act="editLibroG" data-id="${g.id}"`:''}><td data-l="Fecha" class="nw">${fmtF(g.fecha)}</td><td class="main"><b>${esc(g.proveedor||'—')}</b>${g.comprobante?`<span class="sub">${esc(g.comprobante)}</span>`:''}</td><td data-l="Tipo"><span class="pill">${esc(g.tipo||'—')}</span></td><td data-l="Descripción">${esc(g.descripcion||'')}${g.notas?`<span class="sub">${esc(g.notas)}</span>`:''}</td><td data-l="Importe" class="r num">${money(g.monto)}</td><td data-l="Forma de pago">${cuentaCorta(L.nom(L.cMan(g)))}</td></tr>`).join('')}</tbody></table>${pg.mas}`:vacio('No hay gastos en este período','Cargá el primero con el botón de arriba.');
   }
   const fCta=c=>`<tr class="cta-r${pw&&!c.sinCta?' click':''}"${pw&&!c.sinCta?` data-act="libroSaldo" data-id="${esc(c.id)}" title="Tocá para ${c.tiene?'editar':'definir'} el saldo inicial"`:''}><td class="main"><b>${cuentaCorta(c.nombre.replace(/\s*\([^)]*\)\s*$/,''))}</b></td><td data-l="Saldo inicial" class="r num">${c.tiene?lMoney(c.ini):'—'}</td><td data-l="Desde" class="nw">${c.desde?fmtF(c.desde):'—'}</td><td data-l="Ingresos" class="r num">${lMoney(c.ing)}</td><td data-l="Gastos" class="r num">${lMoney(c.gas)}</td><td data-l="Saldo actual" class="r num"><b>${lMoney(c.actual)}</b></td><td class="cta-ed">${pw&&!c.sinCta?`<span class="ib" aria-hidden="true" title="${c.tiene?'Editar':'Definir'} saldo inicial"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span>`:''}</td></tr>`;
   const res=totI-totG;
   return head('Dinero','Bancos y caja','Ingresos y gastos de Producción, y el saldo de cada cuenta.',(puedeGasto()?BTN('nuevoLibroG','Cargar gasto'):'')+(pw?`<button class="btn primary" data-act="nuevoLibroI">${ICO.plus}Cargar ingreso</button>`:''))+`
-  <div class="kpis"><div class="kpi good"><div class="l">Ingresos ${cuando}</div><div class="v">${lMoney(totI)}</div><div class="d">${ingresos.length} movimientos</div></div><div class="kpi"><div class="l">Gastos ${cuando}</div><div class="v">${lMoney(totG)}</div><div class="d">${gastos.length} movimientos</div></div><div class="kpi ${res<0?'bad':'good'}"><div class="l">Resultado ${cuando}</div><div class="v">${lMoney(res)}</div><div class="d">ingresos − gastos</div></div><div class="kpi"><div class="l">Saldo total en cuentas</div><div class="v">${lMoney(totC)}</div><div class="d">saldo inicial + ingresos − gastos</div></div></div>
+  <div class="kpis"><div class="kpi good"><div class="l">Ingresos ${cuando}</div><div class="v">${lMoney(totI)}</div><div class="d">${ingresos.length} movimientos</div></div><div class="kpi"><div class="l">Gastos ${cuando}</div><div class="v">${lMoney(totG)}</div><div class="d">${gastos.length} movimientos</div></div><div class="kpi ${res<0?'bad':'good'}"><div class="l">Resultado ${cuando}</div><div class="v">${lMoney(res)}</div><div class="d">ingresos − gastos</div></div><div class="kpi"><div class="l">Saldo en cuentas de Producción</div><div class="v">${lMoney(totC)}</div><div class="d">${rc.some(c=>c.com)?`Comercial: ${lMoney(totCom)} · `:''}inicial + ingresos − gastos</div></div></div>
   <div class="toolbar">${perHtml(true)}
     <select class="sel-fil" data-lib="cuenta" aria-label="Cuenta"><option value="">Todas las cuentas</option>${L.cuentas.map(c=>`<option value="${esc(c.id)}" ${c.id===cf?'selected':''}>${esc(c.nombre.replace(/\d{8,}/g,x=>'…'+x.slice(-4)))}</option>`).join('')}</select></div>
   <h2 class="h2s">Saldo por cuenta</h2>
@@ -6479,7 +6526,7 @@ VIEWS.libro=()=>{
   <div class="toolbar">${buscador('libro',tab==='ingresos'?'Buscar cliente, titular o descripción…':'Buscar proveedor o descripción…')}${segHtml('libro',[['ingresos','Ingresos',ingresos.length],['gastos','Gastos',gastos.length]])}${ordSel(tab==='ingresos'?'libI':'libG',tab==='ingresos'?{fecha:{l:'Fecha'},origen:{l:'Origen'},cli:{l:'Cliente'},tit:{l:'Titular'},desc:{l:'Descripción'},monto:{l:'Importe'},cta:{l:'Forma de pago'}}:{fecha:{l:'Fecha'},prov:{l:'Proveedor'},tipo:{l:'Tipo'},desc:{l:'Descripción'},monto:{l:'Importe'},cta:{l:'Forma de pago'}})}</div>
   <div class="tcard">${cuerpo}</div>`;
 };
-const selCuentaLibro=(sel)=>{const L=libroDatos(),cu=L.cuentas.filter(c=>!c.sinCta),base=cu.some(c=>c.saldo)?cu.filter(c=>c.saldo):cu,lista=base.slice();if(sel&&!lista.some(c=>c.id===sel)){const x=L.cuentas.find(c=>c.id===sel);if(x)lista.push(x)}return lista.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.nombre.replace(/\d{8,}/g,x=>'…'+x.slice(-4)))}</option>`).join('')};
+const selCuentaLibro=(sel)=>{const L=libroDatos(),cu=L.cuentas.filter(c=>!c.sinCta&&!c.com),base=cu.some(c=>c.saldo)?cu.filter(c=>c.saldo):cu,lista=base.slice();if(sel&&!lista.some(c=>c.id===sel)){const x=L.cuentas.find(c=>c.id===sel);if(x)lista.push(x)}return lista.map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.nombre.replace(/\d{8,}/g,x=>'…'+x.slice(-4)))}</option>`).join('')};
 function formLibroG(id){
   const g=id?state.libroGastos.find(x=>String(x.id)===String(id)):null;if(id&&!g)return;const L=libroDatos();
   const provs=[...new Set([...state.libroGastos.map(x=>x.proveedor),...state.insumos.map(i=>i.proveedor)].filter(Boolean))].sort();
@@ -7387,19 +7434,19 @@ function saldoCuentaComercial(){
   const j=personaComercial();if(!j)return null;
   if(j.saldoCuenta===''||j.saldoCuenta==null||!j.saldoCuentaFecha)return{j,cargado:false};
   const desde=normFecha(j.saldoCuentaFecha),base=Number(j.saldoCuenta)||0;
-  const cobros=state.pagos.filter(p=>p.receptorId===j.id&&(p.fecha||'')>=desde).reduce((t,p)=>t+Number(p.monto||0),0);
+  const cobros=state.pagos.filter(p=>pagoGrupo(p)==='com'&&(p.fecha||'')>=desde).reduce((t,p)=>t+Number(p.monto||0),0);
   const gastos=state.insumos.filter(i=>(i.fecha||'')>=desde).reduce((t,i)=>t+Number(i.monto||0),0);
   return{j,cargado:true,base,desde,cobros,gastos,total:base+cobros-gastos};
 }
 function kpiSaldoCuenta(){
   const sc=saldoCuentaComercial();
   const btn=W()&&sc?`<div class="d"><button class="btn sm" data-act="saldoCuenta">${sc.cargado?'Actualizar saldo':'Cargar saldo'}</button></div>`:'';
-  const tip=sc&&sc.cargado?`Saldo cargado ${money(sc.base)} (desde ${fmtF(sc.desde)}) + cobros recibidos ${money(sc.cobros)} − compras de insumos ${money(sc.gastos)}`:'';
+  const tip=sc&&sc.cargado?`Saldo cargado ${money(sc.base)} (desde ${fmtF(sc.desde)}) + lo que entró a cuentas de Comercial ${money(sc.cobros)} − compras de insumos ${money(sc.gastos)}`:'';
   return`<div class="kpi" ${tip?`title="${esc(tip)}"`:''}><div class="l">Saldo disponible · Cuenta Comercial</div><div class="v" ${sc&&sc.cargado&&sc.total<0?'style="color:var(--bad)"':''}>${sc&&sc.cargado?money(sc.total):'<span class="v-vac">Sin saldo cargado</span>'}</div>${sc?btn:'<div class="d">Falta cargar a Joaquín Audero en Personas</div>'}</div>`;
 }
 Object.assign(A,{saldoCuenta:()=>{
   const sc=saldoCuentaComercial();if(!W()||!sc)return;
-  const el=modal({titulo:'Saldo de la Cuenta Comercial',sub:'Poné la plata que hay hoy en la cuenta. Desde la fecha elegida se le suman los cobros que recibe '+esc(sc.j.nombre)+' y se le restan las compras de insumos que cargues.',ancho:460,
+  const el=modal({titulo:'Saldo de la Cuenta Comercial',sub:'Poné la plata que hay hoy en la cuenta. Desde la fecha elegida se le suma todo lo que entra a cuentas de Comercial (las de '+esc(sc.j.nombre)+' y las marcadas Comercial de otras personas) y se le restan las compras de insumos que cargues.',ancho:460,
     body:`<div class="fgrid">${fld('Saldo actual',inp('monto',sc.cargado?sc.total:'','0','number'))}${fld('Sumar los cobros desde',inp('desde',hoy(),'','date'))}</div>`,
     foot:footBtns()});
   $('[data-guardar]',el).onclick=()=>{
@@ -8763,7 +8810,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261215182139';
+const MP_BUILD='20261219225506';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
