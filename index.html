@@ -3863,9 +3863,10 @@ function formCliente(id,alGuardar){
   </div>`,foot:footBtns()});
   $('[data-guardar]',el).onclick=async ()=>{
     const d={nombre:val(el,'nombre'),apellido:val(el,'apellido'),telefono:val(el,'telefono'),email:val(el,'email'),dni:val(el,'dni'),provincia:val(el,'provincia'),ciudad:val(el,'ciudad'),direccion:val(el,'direccion'),codigoPostal:val(el,'codigoPostal'),notas:val(el,'notas')};
+    normCliente(d);
     if(!d.nombre){err(el,'Poné al menos el nombre.');return}
     {const g=await resolverGeo(d.provincia,d.ciudad);d.provincia=g.provincia;d.ciudad=g.ciudad}
-    if(d.dni){const dup=state.clientes.find(x=>x.dni&&String(x.dni).trim()===d.dni&&x.id!==id);if(dup){err(el,'Ya existe un cliente con ese DNI: '+nombreCli(dup.id));return}}
+    if(d.dni){const dup=state.clientes.find(x=>x.dni&&soloDig(x.dni)===d.dni&&x.id!==id);if(dup){err(el,'Ya existe un cliente con ese DNI: '+nombreCli(dup.id));return}}
     if(!d.direccion&&!await confirmar('No cargaste la dirección. ¿Guardar igual?'))return;
     let nuevo;
     if(id){const i=state.clientes.findIndex(x=>x.id===id);nuevo={...state.clientes[i],...d};state.clientes[i]=nuevo;persist('Clientes','update',id,nuevo)}
@@ -5110,11 +5111,20 @@ function capitalizarPalabras(str){
   let i=0;
   return (str||'').trim().replace(/\s+/g,' ').toLowerCase().replace(/(^|\s|['"(])(\p{L}+)/gu,(m,p1,w)=>{const first=(i++===0);return p1+((!first&&MIN.has(w))?w:w[0].toUpperCase()+w.slice(1))});
 }
+/* Datos del cliente siempre iguales: nombre, apellido, dirección y ciudad con Mayúscula Inicial; DNI y teléfono solo números, todo junto. */
+const soloDig=x=>String(x==null?'':x).replace(/\D/g,'');
+function normCliente(d){
+  ['nombre','apellido','direccion','ciudad'].forEach(k=>{if(d[k]!=null)d[k]=capitalizarPalabras(String(d[k]))});
+  if(d.dni!=null)d.dni=soloDig(d.dni);
+  if(d.telefono!=null)d.telefono=soloDig(d.telefono);
+  if(d.email!=null)d.email=String(d.email).trim().toLowerCase();
+  if(d.codigoPostal!=null)d.codigoPostal=String(d.codigoPostal).trim().toUpperCase();
+  return d;
+}
 function buscarClienteExistente(dni, telefono){
-  const dniN = (dni||'').trim();
-  const telN = (telefono||'').trim();
-  if(dniN){ const c = state.clientes.find(c=>c.dni && String(c.dni).trim()===dniN); if(c) return c; }
-  if(telN){ const c = state.clientes.find(c=>c.telefono && String(c.telefono).trim()===telN); if(c) return c; }
+  const dniN = soloDig(dni), telN = soloDig(telefono);
+  if(dniN){ const c = state.clientes.find(c=>c.dni && soloDig(c.dni)===dniN); if(c) return c; }
+  if(telN.length>=8){ const c = state.clientes.find(c=>c.telefono && soloDig(c.telefono).slice(-10)===telN.slice(-10)); if(c) return c; }
   return null;
 }
 function matchProductoCatalogo(texto){
@@ -5464,7 +5474,7 @@ function pedidoModal(){
   setTimeout(()=>{const x=$('[data-f="txt"]',el);x&&x.focus()},50);
 }
 function pedidoResultado(el,res,r){
-  const c=r.cliente,ex=r.clienteExistente;
+  const c=normCliente({...r.cliente}),ex=r.clienteExistente;
   const items=r.items.length?r.items:[{cantidad:1,descripcion:'',productoId:'',color:''}];
   res.innerHTML=`<div class="ped-res">
     ${ex?`<div class="ped-note ok">Ya existe un cliente con ese DNI o teléfono: <b>${esc(nombreCli(ex.id))}</b>. Se usa ese, no se crea uno nuevo.</div>`:`<div class="fsec">Cliente nuevo · revisá los datos</div><div class="fgrid">
@@ -5483,6 +5493,7 @@ function pedidoResultado(el,res,r){
     if(ex)cliId=ex.id;
     else{
       const d={nombre:val(res,'nombre'),apellido:val(res,'apellido'),telefono:val(res,'telefono'),email:val(res,'email').toLowerCase(),dni:val(res,'dni'),provincia:val(res,'provincia'),ciudad:val(res,'ciudad'),direccion:val(res,'direccion'),codigoPostal:val(res,'codigoPostal'),notas:''};
+      normCliente(d);
       if(!d.nombre){err(el,'Falta el nombre del cliente.');return}
       {const g=await resolverGeo(d.provincia,d.ciudad);d.provincia=g.provincia;d.ciudad=g.ciudad}
       const dup=buscarClienteExistente(d.dni,d.telefono);
@@ -8810,7 +8821,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261219225506';
+const MP_BUILD='20261221175218';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
