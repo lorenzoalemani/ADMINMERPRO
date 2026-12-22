@@ -607,13 +607,13 @@ td.chkc,th.chkc{width:34px;padding-right:0!important}
   body.con-abar .fab{bottom:calc(76px + env(safe-area-inset-bottom));right:16px}
 }
 
-@media (min-width:701px) and (pointer:fine),(min-width:701px) and (min-height:501px),(min-width:701px) and (orientation:portrait){table.cards.hc1 thead th:nth-child(1),table.cards.hc1 tbody td:nth-child(1){display:none}table.cards.hc2 thead th:nth-child(2),table.cards.hc2 tbody td:nth-child(2){display:none}table.cards.hc3 thead th:nth-child(3),table.cards.hc3 tbody td:nth-child(3){display:none}table.cards.hc4 thead th:nth-child(4),table.cards.hc4 tbody td:nth-child(4){display:none}table.cards.hc5 thead th:nth-child(5),table.cards.hc5 tbody td:nth-child(5){display:none}table.cards.hc6 thead th:nth-child(6),table.cards.hc6 tbody td:nth-child(6){display:none}table.cards.hc7 thead th:nth-child(7),table.cards.hc7 tbody td:nth-child(7){display:none}table.cards.hc8 thead th:nth-child(8),table.cards.hc8 tbody td:nth-child(8){display:none}table.cards.hc9 thead th:nth-child(9),table.cards.hc9 tbody td:nth-child(9){display:none}table.cards.hc10 thead th:nth-child(10),table.cards.hc10 tbody td:nth-child(10){display:none}table.cards.hc11 thead th:nth-child(11),table.cards.hc11 tbody td:nth-child(11){display:none}table.cards.hc12 thead th:nth-child(12),table.cards.hc12 tbody td:nth-child(12){display:none}table.cards.hc13 thead th:nth-child(13),table.cards.hc13 tbody td:nth-child(13){display:none}table.cards.hc14 thead th:nth-child(14),table.cards.hc14 tbody td:nth-child(14){display:none}
-table.cards.hc15 thead th:nth-child(15),table.cards.hc15 tbody td:nth-child(15){display:none}
-table.cards.hc16 thead th:nth-child(16),table.cards.hc16 tbody td:nth-child(16){display:none}
-table.cards.hc17 thead th:nth-child(17),table.cards.hc17 tbody td:nth-child(17){display:none}
-table.cards.hc18 thead th:nth-child(18),table.cards.hc18 tbody td:nth-child(18){display:none}
-table.cards.hc19 thead th:nth-child(19),table.cards.hc19 tbody td:nth-child(19){display:none}
-table.cards.hc20 thead th:nth-child(20),table.cards.hc20 tbody td:nth-child(20){display:none}
+@media (min-width:701px) and (pointer:fine),(min-width:701px) and (min-height:501px),(min-width:701px) and (orientation:portrait){table.cards.hc1 thead th:nth-child(1),table.cards.hc1 tbody td[data-ci="1"]{display:none}table.cards.hc2 thead th:nth-child(2),table.cards.hc2 tbody td[data-ci="2"]{display:none}table.cards.hc3 thead th:nth-child(3),table.cards.hc3 tbody td[data-ci="3"]{display:none}table.cards.hc4 thead th:nth-child(4),table.cards.hc4 tbody td[data-ci="4"]{display:none}table.cards.hc5 thead th:nth-child(5),table.cards.hc5 tbody td[data-ci="5"]{display:none}table.cards.hc6 thead th:nth-child(6),table.cards.hc6 tbody td[data-ci="6"]{display:none}table.cards.hc7 thead th:nth-child(7),table.cards.hc7 tbody td[data-ci="7"]{display:none}table.cards.hc8 thead th:nth-child(8),table.cards.hc8 tbody td[data-ci="8"]{display:none}table.cards.hc9 thead th:nth-child(9),table.cards.hc9 tbody td[data-ci="9"]{display:none}table.cards.hc10 thead th:nth-child(10),table.cards.hc10 tbody td[data-ci="10"]{display:none}table.cards.hc11 thead th:nth-child(11),table.cards.hc11 tbody td[data-ci="11"]{display:none}table.cards.hc12 thead th:nth-child(12),table.cards.hc12 tbody td[data-ci="12"]{display:none}table.cards.hc13 thead th:nth-child(13),table.cards.hc13 tbody td[data-ci="13"]{display:none}table.cards.hc14 thead th:nth-child(14),table.cards.hc14 tbody td[data-ci="14"]{display:none}
+table.cards.hc15 thead th:nth-child(15),table.cards.hc15 tbody td[data-ci="15"]{display:none}
+table.cards.hc16 thead th:nth-child(16),table.cards.hc16 tbody td[data-ci="16"]{display:none}
+table.cards.hc17 thead th:nth-child(17),table.cards.hc17 tbody td[data-ci="17"]{display:none}
+table.cards.hc18 thead th:nth-child(18),table.cards.hc18 tbody td[data-ci="18"]{display:none}
+table.cards.hc19 thead th:nth-child(19),table.cards.hc19 tbody td[data-ci="19"]{display:none}
+table.cards.hc20 thead th:nth-child(20),table.cards.hc20 tbody td[data-ci="20"]{display:none}
 }
 .col-o{display:flex;gap:8px;align-items:center;padding:7px 10px;font-size:13.5px;cursor:pointer;border-radius:8px}.col-o:hover{background:var(--panel-2)}.col-o input{width:auto}
 .cols-b.on{border-color:var(--accent);color:var(--accent)}
@@ -3132,9 +3132,14 @@ async function cargar(silencioso){
 
 /* ================= Reglas de negocio (iguales a la app anterior) ================= */
 let CLI={},PRO={},VEN={},PAG={},CS={};
+/* Google Sheets convierte "25 de mayo 249" o "9 de julio" en fecha; se vuelve a escribir como texto ("25 de Mayo 249", "9 de Julio") */
+const MES_TXT=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+function fechaATexto(c){['direccion','ciudad','calle'].forEach(k=>{const v=c[k];if(typeof v==='number'){c[k]=String(v);return}
+  if(typeof v!=='string')return;const m=v.match(/^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z(.*)$/);if(!m)return;const y=Number(m[1]);
+  c[k]=`${Number(m[3])} de ${MES_TXT[Number(m[2])-1]}${y<1900?' '+y:''}${m[4]||''}`})}
 function reindex(){_COMP=null;_CIP=null;
   CLI={};PRO={};VEN={};PAG={};CS={};
-  state.clientes.forEach(c=>CLI[c.id]=c);state.productos.forEach(p=>PRO[p.id]=p);state.ventas.forEach(v=>VEN[v.id]=v);
+  state.clientes.forEach(c=>{CLI[c.id]=c;fechaATexto(c)});state.productos.forEach(p=>PRO[p.id]=p);state.ventas.forEach(v=>VEN[v.id]=v);
   state.pagos.forEach(p=>{PAG[p.ventaId]=(PAG[p.ventaId]||0)+Number(p.monto||0)});
   state.ventas.forEach(v=>{
     if(esCancelada(v))return;
@@ -5198,13 +5203,15 @@ function parseItemsPedido(texto, advertencias){
       return;
     }
     let cantidad = 1, resto = seg;
-    const mCantidad = seg.match(/^(\d+)\s+(.+)$/);
+    const mCantidad = seg.match(/^(\d+)\s*[x×]\s*(.+)$/i) || seg.match(/^(\d+)\s+(.+)$/);
     if(mCantidad){ cantidad = parseInt(mCantidad[1],10) || 1; resto = mCantidad[2]; }
     let color = '';
+    /* color entre paréntesis: "Carro 2 Cajoneras (negro)" */
+    resto = resto.replace(/\(([^)]*)\)/g,(m,x)=>{ if(!color && PEDIDO_COLORES.includes(normalizarTexto(x.trim()))){ color = capitalizarPalabras(x.trim()); return ' '; } return ' '+x+' '; }).replace(/\s+/g,' ').trim();
     const palabras = resto.split(/\s+/).filter(Boolean);
     if(palabras.length){
       const ultima = palabras[palabras.length-1];
-      if(PEDIDO_COLORES.includes(normalizarTexto(ultima))){
+      if(!color && PEDIDO_COLORES.includes(normalizarTexto(ultima))){
         color = capitalizarPalabras(ultima);
         let palabrasResto = palabras.slice(0,-1);
         if(palabrasResto.length && normalizarTexto(palabrasResto[palabrasResto.length-1])==='color') palabrasResto = palabrasResto.slice(0,-1);
@@ -5220,6 +5227,7 @@ function parseItemsPedido(texto, advertencias){
   });
   return items;
 }
+const capitalizarCalle=t=>/[a-záéíóúñ]/.test(t)&&t===t.toLowerCase()?capitalizarPalabras(t):t;
 // Reconoce qué es cada línea de los datos del cliente a partir de su contenido.
 function clasificarLineasPedido(lineas){
   const datos = {}, extras = [];
@@ -5246,8 +5254,10 @@ function clasificarLineasPedido(lineas){
   } else if(!datos.apellido && cabecera.length){
     datos.apellido = cabecera[0];
   }
-  // 3) El resto, por contenido.
-  const textoSuelto = [];
+  // 3) El resto, por contenido y en orden. Una vez que aparecieron la provincia y la ciudad (o la calle),
+  //    lo que sigue es la dirección aunque venga en varias líneas ("San Martín" / "1718", o "104" / "3211").
+  const textoSuelto = [], dir = [];
+  const hayProvYCiudad = ()=> !!datos.provincia && textoSuelto.length>0;
   restantes.slice(idx).forEach(l=>{
     const d = soloDigitos(l);
     if(l.includes('@')){ if(!datos.email) datos.email = l; else extras.push(l); return; }
@@ -5255,17 +5265,25 @@ function clasificarLineasPedido(lineas){
       if(d.length>=10 && d.length<=13 && !datos.telefono){ datos.telefono = l; return; }
       if(d.length>=7 && d.length<=8 && !datos.dni){ datos.dni = l; return; }
       if(d.length===9 && !datos.telefono){ datos.telefono = l; return; }
+      if(d.length<=5 && dir.length && dir.length<3){ dir.push(d); return; }
       if(d.length===4 && !datos.codigoPostal){ datos.codigoPostal = l; return; }
+      if(d.length<=5 && hayProvYCiudad()){ dir.push(d); return; }
       extras.push(l); return;
     }
     if(/^[A-Za-z]\d{4}[A-Za-z]{0,3}$/.test(l.replace(/\s/g,'')) && !datos.codigoPostal){ datos.codigoPostal = l; return; }
     if(sinLetras(l)){
-      if(canonicalizarProvincia(l) && !datos.provincia) datos.provincia = l; else textoSuelto.push(l);
+      if(canonicalizarProvincia(l) && !datos.provincia){ datos.provincia = l; return; }
+      if(dir.length || hayProvYCiudad()){ if(dir.length<3) dir.push(l); else extras.push(l); return; }
+      textoSuelto.push(l);
       return;
     }
     // tiene letras y números juntos: calle y altura
-    if(!datos.direccion) datos.direccion = l; else extras.push(l);
+    if(!dir.length) dir.push(l); else extras.push(l);
   });
+  if(dir.length && !datos.direccion){
+    /* calle con número ("104" y "3211") → "Calle 104 N° 3211"; si no, calle y altura juntas */
+    datos.direccion = dir.length===2 && /^\d+$/.test(dir[0]) && /^\d+$/.test(dir[1]) ? `Calle ${dir[0]} N° ${dir[1]}` : capitalizarCalle(dir.join(' '));
+  }
   // Líneas de solo texto que quedaron: provincia (si no hay) y ciudad.
   textoSuelto.forEach(l=>{
     if(!datos.provincia && textoSuelto.length>1 && l===textoSuelto[0]) datos.provincia = l;
@@ -5273,6 +5291,16 @@ function clasificarLineasPedido(lineas){
     else extras.push(l);
   });
   return { datos, extras };
+}
+/* ¿la línea es un producto? empieza (después de la cantidad) con la primera palabra de algún producto del catálogo: carro, elevador, starlink… */
+function esLineaProducto(l){
+  if(!l||l.includes('@')||canonicalizarProvincia(l))return false;
+  /* sin cantidad, sin colores ni la palabra "color" */
+  const t=l.replace(/^\d+\s*[x×]?\s*/i,'').split(/\s+[-+]\s+/)[0].replace(/[()]/g,' ').split(/\s+/).filter(x=>{const n=normalizarTexto(x);return n&&n!=='color'&&!PEDIDO_COLORES.includes(n)}).join(' ');
+  const w=tokProd(t);if(!w.length||/^\d+$/.test(w[0]))return false;
+  const cab=new Set(state.productos.map(p=>tokProd(p.nombre)[0]).filter(x=>x&&!/^\d+$/.test(x)));
+  /* la primera palabra tiene que ser la de un producto (o su abreviatura de 4+ letras seguida de algo más: "elev moto") */
+  return [...cab].some(c=>c===w[0]||(w.length>=2&&w[0].length>=4&&c.startsWith(w[0])))&&buscarProductos(t).length>0;
 }
 function parsePedidoTexto(texto){
   const advertencias = [];
@@ -5294,6 +5322,9 @@ function parsePedidoTexto(texto){
     if(idxBlanco !== -1){
       lineasDatos = lineasCrudas.slice(0, idxBlanco).filter(l=>l);
       textoProducto = lineasCrudas.slice(idxBlanco+1).filter(l=>l).join(' ');
+    } else if((()=>{const i=lineasCrudas.findIndex((l,k)=>k>=2&&l&&esLineaProducto(l));if(i===-1)return false;
+        lineasDatos=lineasCrudas.slice(0,i).filter(l=>l);textoProducto=lineasCrudas.slice(i).filter(l=>l).join(' ');return true})()){
+      /* separado por la línea del producto */
     } else {
       lineasDatos = lineasCrudas.filter(l=>l);
       textoProducto = '';
@@ -5357,7 +5388,7 @@ function parsePedidoTexto(texto){
 
   return {
     cliente: {
-      nombre, apellido, telefono: datos.telefono||'', dni: datos.dni||'', email: (datos.email||'').toLowerCase().trim(),
+      nombre, apellido, telefono: datos.telefono||'', dni: datos.dni||'', email: (datos.email||'').toLowerCase().trim().replace(/\s+/g,'').replace(/,(?=[a-z]{2,4}$)/,'.').replace(/,/g,'.'),
       codigoPostal: datos.codigoPostal||'', provincia: datos.provincia||'', ciudad: capitalizarPalabras(datos.ciudad||''), direccion: datos.direccion||''
     },
     clienteExistente: buscarClienteExistente(datos.dni, datos.telefono),
@@ -7523,6 +7554,8 @@ function aplicarCols(){
   if(!t||!tb)return;
   const cols=colsDe(t);if(cols.length<3)return;
   const hid=colsHid();
+  /* cada celda lleva el número de su columna; las celdas solo-celular (.s-ph) no cuentan, así ocultar una columna nunca corre las demás */
+  t.querySelectorAll('tbody tr').forEach(tr=>{let i=0;for(const td of tr.children){if(td.tagName!=='TD'||td.classList.contains('s-ph'))continue;const cs=Number(td.dataset.cs||td.colSpan||1);if(cs>1){td.dataset.cs=cs;let o=0;for(let k=i+1;k<=i+cs;k++)if(hid.includes(k))o++;td.colSpan=Math.max(1,cs-o);i+=cs;delete td.dataset.ci;continue}td.dataset.ci=++i}});
   for(let i=1;i<=20;i++)t.classList.toggle('hc'+i,hid.includes(i));
   let vg=$('#view .vista-g');if(!vg){vg=document.createElement('span');vg.className='vista-g'}
   {const ha=$('#view .acc-pop')||$('#view .head-actions');if(ha){if(vg.parentNode!==ha)ha.append(vg)}else if(vg.parentNode!==tb)tb.append(vg)}
@@ -8816,7 +8849,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261222150325';
+const MP_BUILD='20261222154131';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
