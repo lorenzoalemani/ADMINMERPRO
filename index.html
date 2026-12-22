@@ -7001,8 +7001,11 @@ document.addEventListener('click',e=>{const p=e.target.closest('.gp-pie [data-g]
 function deshacible(msg,fn){notificar({tipo:'exito',msg,dur:5000,accion:{txt:'Deshacer',fn}})}
 function restaurarVenta(snap){
   const cur=VEN[snap.id];if(!cur)return;
+  /* Deshacer también queda en el historial: se guarda la vuelta atrás (no se borra la marca), así el conteo de fabricadas y los días por etapa cierran */
+  const m0=itemPrincipal(cur),c0=m0?{...cnt(cur,m0)}:{},e0=etapa(cur),hist0=histDe(cur).slice();
   aplicarStockVenta(cur,+1);
   Object.keys(cur).forEach(k=>delete cur[k]);Object.assign(cur,JSON.parse(JSON.stringify(snap)));
+  cur.hist=hist0;histRegistrar(cur,c0,e0);if(!cur.hist.length)delete cur.hist;
   aplicarStockVenta(cur,-1);
   persist('Ventas','update',cur.id,cur);guardarLocal();reindex();render();
 }
@@ -8821,7 +8824,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261221175218';
+const MP_BUILD='20261222134946';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
