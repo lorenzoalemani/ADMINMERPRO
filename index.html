@@ -3151,6 +3151,12 @@ async function cargar(silencioso){
     reindex();
     try{avNuevos(_pv,_pp)}catch(e){}
     if(ROL!=='fabrica')state.ventas.forEach(v=>{if(v.embalado==='si'&&sincMarca(v))persist('Ventas','update',v.id,v)});
+    {let arr=[];state.ventas.forEach(v=>{if(esCancelada(v)||(v.items||[]).length<2)return;const era=v.entregado;let ch=false,neg=[];
+      const fx=()=>{ch=syncAcc(v);if(ch)sincFlags(v)};if(W())neg=conStock(v,fx,'Accesorio con su producto');else fx();if(!ch)return;
+      if(!W()){if(v.embalado==='si')sincMarca(v);return}
+      if(v.entregado==='si'&&era!=='si'&&!v.fechaEntrega){const h=histDe(v).filter(x=>x.k==='ent'&&x.n>0).pop();v.fechaEntrega=h?String(h.t).slice(0,10):hoy()}
+      sincMarca(v);persist('Ventas','update',v.id,v,`${nombreCli(v.clienteId)} · accesorios puestos al día con el producto`);arr.push(v);avisoSinStock(neg)});
+      if(arr.length)notificar({tipo:'aviso',msg:`${arr.length===1?'Una venta tenía':arr.length+' ventas tenían'} el producto más avanzado que sus accesorios (pasa al editar una venta ya fabricada). Se pusieron al día: ${arr.slice(0,4).map(v=>nombreCli(v.clienteId)).join(', ')}${arr.length>4?'…':''}.`})}
     guardarLocal();conn={ok:true,txt:''};pintarEstado();aplicarRol();render();
   }catch(err){
     conn={ok:false,txt:'Sin conexión'};pintarEstado();console.error(err);
@@ -3275,6 +3281,14 @@ function cnt(v,i){
   const ent=v.entregado==='si'?c:0,emb=(ent||v.embalado==='si')?c:0,fab=(emb||v.marcaColor==='amarillo')?c:0;
   return{fab,emb,ent};
 }
+/* los demás ítems (accesorios) nunca quedan atrás del producto principal: si el carro se fabricó, embaló o entregó,
+   lo que va con él también. Solo sube contadores. Devuelve true si cambió algo. */
+function syncAcc(v){
+  const m=itemPrincipal(v);if(!m)return false;const cm=cnt(v,m),tm=nI(m);if(!tm)return false;let ch=false;
+  (v.items||[]).forEach(i=>{if(i===m)return;const t=nI(i);if(!t)return;const c=cnt(v,i),obj=k=>cm[k]>=tm?t:Math.min(t,Math.round(cm[k]*t/tm));
+    const ent=Math.max(c.ent,obj('ent')),emb=Math.max(c.emb,obj('emb'),ent),fab=Math.max(c.fab,obj('fab'),emb);
+    if(ent!==c.ent||emb!==c.emb||fab!==c.fab){i.fab=fab;i.emb=emb;i.ent=ent;ch=true}});
+  return ch}
 function matCnt(v){(v.items||[]).forEach(i=>{const c=cnt(v,i);i.fab=c.fab;i.emb=c.emb;i.ent=c.ent})}
 const STK={fabricar:'fab',embalar:'emb',enviar:'ent'},STK_PREV={fabricar:null,embalar:'fab',enviar:'emb'};
 /* unidades del producto principal que están en cada etapa */
@@ -7675,7 +7689,7 @@ function _tanda(v,st,q){
     i[k]=c[k]+n;
   });
   v.items.forEach(i=>{const c=cnt(v,i);i.fab=c.fab;i.emb=c.emb;i.ent=c.ent});
-  sincFlags(v);
+  syncAcc(v);sincFlags(v);
   if(st==='enviar'&&v.entregado==='si')v.fechaEntrega=hoy();
   return q;
 }
@@ -7729,7 +7743,9 @@ function retroceder(id){
 /* al editar una venta, los contadores se conservan ítem por ítem */
 function traspasarCnt(old,nueva){
   const dt=nueva.items||[],os=old.items||[];
-  dt.forEach((i,j)=>{const o=os[j];if(o&&o.productoId===i.productoId){const c=cnt(old,o),t=nI(i);i.ent=Math.min(t,c.ent);i.emb=Math.min(t,Math.max(i.ent,c.emb));i.fab=Math.min(t,Math.max(i.emb,c.fab))}else{i.fab=0;i.emb=0;i.ent=0}});
+  const usados=new Set(),busca=i=>{const ok=(o,k)=>!usados.has(k)&&o.productoId===i.productoId;let k=os.findIndex((o,k)=>ok(o,k)&&String(o.color||'')===String(i.color||''));if(k<0)k=os.findIndex(ok);if(k>=0)usados.add(k);return k<0?null:os[k]};
+  dt.forEach(i=>{const o=busca(i);if(o){const c=cnt(old,o),t=nI(i);i.ent=Math.min(t,c.ent);i.emb=Math.min(t,Math.max(i.ent,c.emb));i.fab=Math.min(t,Math.max(i.emb,c.fab));if(o.lis!==undefined)i.lis=Math.min(t,Number(o.lis)||0)}else{i.fab=0;i.emb=0;i.ent=0}});
+  syncAcc(nueva);
 }
 /* barra de avance: por fabricar | para embalar | para enviar | entregado (en unidades del producto principal) */
 function progHtml(v,chica){
@@ -9155,7 +9171,7 @@ document.addEventListener('click',e=>{if(ROL!=='fabrica')return;const b=e.target
 
 /* aviso de versión nueva: si se subió un index.html nuevo, los que tienen la app abierta lo ven y actualizan con un toque
    (evita que alguien siga cargando datos con una versión vieja durante días) */
-const MP_BUILD='20261225222837';
+const MP_BUILD='20261228114344';
 /* versión y fecha de la última actualización, en el menú del usuario */
 (()=>{const b=MP_BUILD,d=new Date(Date.UTC(+b.slice(0,4),+b.slice(4,6)-1,+b.slice(6,8),+b.slice(8,10),+b.slice(10,12)));const tz={timeZone:'America/Argentina/Buenos_Aires'};
   const f=d.toLocaleDateString('es-AR',{...tz,day:'2-digit',month:'2-digit',year:'2-digit'}),h=d.toLocaleTimeString('es-AR',{...tz,hour:'2-digit',minute:'2-digit',hour12:false});
